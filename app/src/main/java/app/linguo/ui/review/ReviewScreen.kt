@@ -1,0 +1,245 @@
+package app.linguo.ui.review
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.linguo.LinguoApp
+import app.linguo.core.DictCc
+import app.linguo.core.Lang
+import app.linguo.core.Rating
+import app.linguo.data.CardKind
+import app.linguo.data.CardView
+import app.linguo.data.SenseText
+import app.linguo.ui.common.Article
+import app.linguo.ui.common.Panel
+import app.linguo.ui.common.genderColor
+import app.linguo.ui.theme.Headword
+import app.linguo.ui.theme.X
+
+@Composable
+fun ReviewScreen(app: LinguoApp, onClose: () -> Unit) {
+    val vm: ReviewViewModel = viewModel { ReviewViewModel(app) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    BackHandler { onClose() }
+
+    when (val s = state) {
+        ReviewState.Loading -> Column(Modifier.fillMaxSize()) {}
+        is ReviewState.Done -> DoneView(s, onClose)
+        is ReviewState.Showing -> CardPage(app, s, onClose = { vm.stop() }, reveal = vm::reveal, answer = vm::answer)
+    }
+}
+
+@Composable
+private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit, reveal: () -> Unit, answer: (Rating) -> Unit) {
+    val card = s.card
+    val recognition = card.kind == CardKind.RECOGNITION
+    val en = SenseText.word(card.en, Lang.EN)
+    val de = SenseText.word(card.de, Lang.DE)
+    val promptLang = if (recognition) Lang.EN else Lang.DE
+    val prompt = if (recognition) en else de
+    val promptHint = SenseText.hint(card.en, card.de, card.subjects, promptLang)
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "End session") }
+            LinearProgressIndicator(
+                progress = { (s.position - 1).toFloat() / s.total.coerceAtLeast(1) },
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                trackColor = X.c.line,
+            )
+            Text("${s.position} / ${s.total}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp)) {
+            Text(
+                if (recognition) "English → German" else "German → English",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                if (!recognition) { Article(card.gender, size = 22); Spacer(Modifier.width(8.dp)) }
+                Text(prompt, fontFamily = Headword, fontWeight = FontWeight.SemiBold, fontSize = 40.sp)
+                IconButton(onClick = { app.speaker.speak(prompt, promptLang) }) {
+                    Icon(Icons.Outlined.VolumeUp, contentDescription = "Pronounce", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            val sub = listOfNotNull(card.wordClass.ifBlank { null }, promptHint.ifBlank { null }).joinToString(" · ")
+            Text(
+                if (sub.isNotEmpty()) "$sub · the meaning you saved" else "the meaning you saved",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (card.note.isNotBlank()) {
+                Panel(Modifier.padding(top = 16.dp)) {
+                    Text(
+                        contextSentence(card.note, en, hide = !recognition && !s.revealed),
+                        fontFamily = Headword,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 18.sp,
+                    )
+                }
+            }
+
+            if (!s.revealed) {
+                Text(
+                    if (recognition) "What is it in German, in this context?" else "What is it in English?",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 28.dp),
+                )
+                Text("Say it to yourself, then check.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Answer(card, recognition, s.siblings)
+            }
+        }
+
+        if (!s.revealed) {
+            Button(
+                onClick = reveal,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(bottom = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Show answer", fontSize = 17.sp) }
+            Spacer(Modifier.size(12.dp))
+        } else {
+            Text("How well did you know it?", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                RateButton("Again", s.intervals[Rating.AGAIN], X.c.again, Modifier.weight(1f)) { answer(Rating.AGAIN) }
+                RateButton("Hard", s.intervals[Rating.HARD], MaterialTheme.colorScheme.onSurface, Modifier.weight(1f)) { answer(Rating.HARD) }
+                RateButton("Good", s.intervals[Rating.GOOD], MaterialTheme.colorScheme.primary, Modifier.weight(1f), filled = true) { answer(Rating.GOOD) }
+                RateButton("Easy", s.intervals[Rating.EASY], X.c.good, Modifier.weight(1f)) { answer(Rating.EASY) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Answer(card: CardView, recognition: Boolean, siblings: List<CardView>) {
+    Panel(Modifier.padding(top = 20.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            if (recognition && card.gender != null) {
+                Article(card.gender, size = 24)
+                Spacer(Modifier.width(8.dp))
+            }
+            val answer = if (recognition) SenseText.word(card.de, Lang.DE) else SenseText.word(card.en, Lang.EN)
+            Text(
+                answer,
+                fontFamily = Headword,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 34.sp,
+                color = if (recognition) genderColor(card.gender).takeIf { card.gender != null } ?: MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            "${DictCc.display(card.en)}  ↔  ${DictCc.display(card.de)}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        if (siblings.isNotEmpty()) {
+            val others = siblings.joinToString("; ") { o ->
+                val t = if (recognition) listOfNotNull(o.gender?.removeSuffix(" (pl)"), SenseText.word(o.de, Lang.DE)).joinToString(" ") else SenseText.word(o.en, Lang.EN)
+                val h = SenseText.hint(o.en, o.de, o.subjects, if (recognition) Lang.EN else Lang.DE)
+                if (h.isNotEmpty()) "$t ($h)" else t
+            }
+            Text("Not to mix up with: $others", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun RateButton(label: String, interval: String?, color: Color, modifier: Modifier, filled: Boolean = false, onClick: () -> Unit) {
+    val content: @Composable () -> Unit = {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(interval ?: "", fontSize = 12.sp)
+        }
+    }
+    if (filled) {
+        Button(onClick = onClick, modifier = modifier.heightIn(min = 60.dp), shape = RoundedCornerShape(14.dp), contentPadding = ButtonDefaults.TextButtonContentPadding) { content() }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier.heightIn(min = 60.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = color, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+            contentPadding = ButtonDefaults.TextButtonContentPadding,
+        ) { content() }
+    }
+}
+
+/** The user's sentence with the word in bold, or blanked out when it would give the answer away. */
+private fun contextSentence(note: String, word: String, hide: Boolean): AnnotatedString {
+    val text = "“${note.trim().trim('"', '“', '”')}”"
+    val stem = word.lowercase().take(maxOf(3, word.length - 2))
+    val regex = Regex("\\b\\w*${Regex.escape(stem)}\\w*\\b", RegexOption.IGNORE_CASE)
+    val match = if (stem.isNotBlank()) regex.find(text) else null
+    return buildAnnotatedString {
+        if (match == null) { append(text); return@buildAnnotatedString }
+        append(text.substring(0, match.range.first))
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Normal)) {
+            append(if (hide) "_____" else match.value)
+        }
+        append(text.substring(match.range.last + 1))
+    }
+}
+
+@Composable
+private fun DoneView(s: ReviewState.Done, onClose: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (s.emptyAtStart) {
+            Text("Nothing to review right now", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text("Look up words and tap their meaning to make new cards.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        } else {
+            Text("Session done", style = MaterialTheme.typography.headlineMedium)
+            val pct = if (s.reviewed > 0) s.correct * 100 / s.reviewed else 0
+            Text(
+                "${s.reviewed} ${if (s.reviewed == 1) "card" else "cards"} · $pct% right" + if (s.minutes > 0) " · ${s.minutes} min" else "",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Button(onClick = onClose, modifier = Modifier.padding(top = 28.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
+            Text("Back", modifier = Modifier.padding(horizontal = 24.dp))
+        }
+    }
+}

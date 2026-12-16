@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- The dictionary is rebuilt from the dict.cc file; only your words, cards and history are backed up. -->
+    <exclude domain="database" path="dictionary.db" />
+    <exclude domain="database" path="dictionary.db-journal" />
+    <exclude domain="database" path="dictionary_tmp.db" />
+</full-backup-content>
