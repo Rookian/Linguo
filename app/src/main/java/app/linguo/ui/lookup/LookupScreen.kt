@@ -26,7 +26,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -107,7 +107,7 @@ fun LookupScreen(app: LinguoApp, key: String, dir: Lang, query: String, onBack: 
                     }
                     Text(state.headword, fontFamily = Headword, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, color = MaterialTheme.colorScheme.onSurface)
                     IconButton(onClick = { app.speaker.speak(state.headword, dir) }) {
-                        Icon(Icons.Outlined.VolumeUp, contentDescription = "Pronounce", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = "Pronounce", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
                 val classes = state.rows.map { it.wordClass }.filter { it.isNotBlank() }.flatMap { it.split(' ') }.distinct().take(3).joinToString(", ")

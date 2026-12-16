@@ -201,7 +201,7 @@ class Dictionary(private val context: Context) {
                 val germanCol = DictCc.detectGermanColumn(sample.asSequence())
                 val out = SQLiteDatabase.openOrCreateDatabase(tmp, null)
                 out.use { db ->
-                    db.execSQL("PRAGMA journal_mode=OFF")
+                    db.rawQuery("PRAGMA journal_mode=OFF", null).use { it.moveToFirst() }
                     db.execSQL("PRAGMA synchronous=OFF")
                     db.execSQL("CREATE TABLE entry(id INTEGER PRIMARY KEY, en TEXT NOT NULL, de TEXT NOT NULL, en_key TEXT NOT NULL, de_key TEXT NOT NULL, gender TEXT, wclass TEXT, subjects TEXT, rank INTEGER NOT NULL)")
                     db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT)")
@@ -216,13 +216,15 @@ class Dictionary(private val context: Context) {
                         stmt.executeInsert()
                         count++
                     }
+                    var lastBatch = 0
                     db.beginTransaction()
                     try {
                         for (line in sample) DictCc.parse(line, germanCol)?.let(::insert)
                         while (true) {
                             val line = reader.readLine() ?: break
                             DictCc.parse(line, germanCol)?.let(::insert)
-                            if (count % 5000 == 0) {
+                            if (count - lastBatch >= 5000) {
+                                lastBatch = count
                                 db.setTransactionSuccessful(); db.endTransaction(); db.beginTransaction()
                                 val p = if (total > 0) (cs.count.toFloat() / total).coerceIn(0f, 1f) * 0.85f else 0.4f
                                 _state.value = ImportState.Running(p, count)

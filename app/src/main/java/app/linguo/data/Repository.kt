@@ -82,10 +82,11 @@ class Repository(
             dao.wordById(id)!!
         } else {
             val revived = existing.status == WordStatus.DELETED
+            val revivedStatus = if (dao.senses(existing.id).isEmpty()) WordStatus.UNCHOSEN else WordStatus.ACTIVE
             val w = existing.copy(
                 lookupCount = existing.lookupCount + 1,
                 lastLookupAt = now,
-                status = if (revived) WordStatus.UNCHOSEN else existing.status,
+                status = if (revived) revivedStatus else existing.status,
             )
             dao.updateWord(w)
             if (w.status == WordStatus.ACTIVE) dao.makeWordDue(w.id, now)

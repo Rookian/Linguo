@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -98,7 +98,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
                 if (!recognition) { Article(card.gender, size = 22); Spacer(Modifier.width(8.dp)) }
                 Text(prompt, fontFamily = Headword, fontWeight = FontWeight.SemiBold, fontSize = 40.sp)
                 IconButton(onClick = { app.speaker.speak(prompt, promptLang) }) {
-                    Icon(Icons.Outlined.VolumeUp, contentDescription = "Pronounce", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.AutoMirrored.Outlined.VolumeUp, contentDescription = "Pronounce", tint = MaterialTheme.colorScheme.primary)
                 }
             }
             val sub = listOfNotNull(card.wordClass.ifBlank { null }, promptHint.ifBlank { null }).joinToString(" · ")

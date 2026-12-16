@@ -113,10 +113,10 @@ object StatsCalc {
             var d = start
             while (!d.isAfter(today)) {
                 val end = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-                add(Point(d, if (d == today) knownNow else knownAt(end)))
+                add(Point(d, if (d.isEqual(today)) knownNow else knownAt(end)))
                 d = d.plusDays(seriesStep.toLong())
             }
-            if (isEmpty() || last().day != today) add(Point(today, knownNow))
+            if (isEmpty() || !last().day.isEqual(today)) add(Point(today, knownNow))
         }
         val knownAtStart = knownAt(startMs)
 
