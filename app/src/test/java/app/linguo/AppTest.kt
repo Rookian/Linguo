@@ -1,0 +1,210 @@
+package app.linguo
+
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNode
+import androidx.test.core.app.ApplicationProvider
+import app.linguo.core.Lang
+import app.linguo.core.Period
+import app.linguo.core.Rating
+import app.linguo.data.ImportState
+import app.linguo.ui.LinguoNav
+import app.linguo.ui.review.ReviewScreen
+import app.linguo.ui.settings.SettingsScreen
+import app.linguo.ui.stats.StatsScreen
+import app.linguo.ui.words.WordsScreen
+import app.linguo.ui.theme.LinguoTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.Duration
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** A small file in dict.cc's download format, padded with filler so it passes the size check. */
+private val SAMPLE = buildString {
+    appendLine("# English-German vocabulary database\tcompiled by dict.cc")
+    appendLine("# Date and time\t2026-12-01")
+    appendLine("bank [of a river]\tUfer {n}\tnoun\t[geogr.]")
+    appendLine("bank\tBank {f}\tnoun\t[fin.]")
+    appendLine("bank [bench]\tBank {f}\tnoun\t")
+    appendLine("bank [of lights]\tReihe {f}\tnoun\t[electr.]")
+    appendLine("to bank sth.\tetw. auf die Bank bringen\tverb\t[fin.]")
+    appendLine("over\tüber\tprep\t")
+    appendLine("street\tStraße {f}\tnoun\t[transp.]")
+    appendLine("to go\tgehen\tverb\t")
+    appendLine("house\tHaus {n}\tnoun\t")
+    appendLine("to sustain sth.\tetw. aufrechterhalten\tverb\t")
+    appendLine("to sustain sth. [injury]\tetw. erleiden\tverb\t[med.]")
+    for (i in 0 until 300) appendLine("filler$i\tFüllwort$i {n}\tnoun\t")
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DataFlowTest {
+    private val app: LinguoApp get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun importSearchSaveReviewStats() = runBlocking {
+        val f = File(app.cacheDir, "dict.txt").apply { writeText(SAMPLE) }
+        app.dictionary.import(Uri.fromFile(f))
+        val st = app.dictionary.importState.value
+        assertTrue(st.toString(), st is ImportState.Done)
+
+        val en = app.dictionary.search("bank", null)
+        assertEquals(Lang.EN, en.dir)
+        assertEquals("bank", en.suggestions.first().key)
+
+        assertEquals(Lang.DE, app.dictionary.search("Ufer", null).dir)
+        assertEquals("über", app.dictionary.search("ueber", null).suggestions.first().headword)
+        assertEquals("Straße", app.dictionary.search("strasse", null).suggestions.first().headword)
+        val went = app.dictionary.search("went", null)
+        assertTrue(went.didYouMean); assertEquals("go", went.suggestions.first().key)
+        val typo = app.dictionary.search("houze", null)
+        assertEquals("house", typo.suggestions.first().key)
+
+        val rows = app.dictionary.entries("bank", Lang.EN)
+        assertTrue(rows.size >= 4)
+        val word = app.repo.recordLookup("bank", "bank", Lang.EN, "bank")
+        app.repo.chooseSense(word.id, rows.first { it.de.startsWith("Ufer") })
+
+        val queue = app.repo.sessionQueue(null)
+        assertEquals(1, queue.size) // production card waits until tomorrow
+        app.repo.answer(queue[0], Rating.GOOD, 4000)
+
+        val stats = app.repo.stats(Period.MONTH)
+        assertEquals(1, stats.reviewsInPeriod)
+        assertEquals(1, stats.countLearning)
+        assertTrue(app.repo.exportCsv().contains("Ufer"))
+
+        // looking it up again counts and brings the card back today
+        val again = app.repo.recordLookup("bank", "bank", Lang.EN, "bank")
+        assertEquals(2, again.lookupCount)
+        assertEquals(1, app.repo.sessionQueue(null).size)
+    }
+
+    @Test
+    fun importsZip() = runBlocking {
+        val f = File(app.cacheDir, "dict.zip")
+        ZipOutputStream(f.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("readme.html")); z.write("hi".toByteArray()); z.closeEntry()
+            z.putNextEntry(ZipEntry("cc-dict.txt")); z.write(SAMPLE.toByteArray()); z.closeEntry()
+        }
+        app.dictionary.import(Uri.fromFile(f))
+        assertTrue(app.dictionary.importState.value is ImportState.Done)
+        assertTrue(app.dictionary.entryCount() > 300)
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ScreensTest {
+    @get:Rule val rule = createComposeRule()
+    private val app: LinguoApp get() = ApplicationProvider.getApplicationContext()
+
+    private fun importSample() = runBlocking {
+        val f = File(app.cacheDir, "dict.txt").apply { writeText(SAMPLE) }
+        app.dictionary.import(Uri.fromFile(f))
+    }
+
+    private fun saveBank() = runBlocking {
+        val rows = app.dictionary.entries("bank", Lang.EN)
+        val w = app.repo.recordLookup("bank", "bank", Lang.EN, "bank")
+        app.repo.chooseSense(w.id, rows.first { it.de.startsWith("Ufer") })
+        app.repo.setNote(w.id, "We sat on the bank of the river.")
+        app.repo.recordLookup("sustain", "sustain", Lang.EN, "sustain") // left without a meaning
+    }
+
+    private fun ComposeContentTestRule.waitForText(text: String, timeout: Long = 10_000) {
+        waitUntil(timeout) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun firstRunAsksForTheDictCcFile() {
+        rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
+        rule.waitForText("Choose dict.cc file")
+    }
+
+    @Test
+    fun lookUpAndPickMeaning() {
+        importSample()
+        rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
+        rule.waitForText("Type a word")
+        rule.onNode(hasSetTextAction()).performTextInput("bank")
+        rule.waitForText("Ufer")
+        rule.onAllNodesWithText("bank").onFirst().performClick()
+        rule.waitForText("Tap the meaning you meant")
+        rule.waitForText("geography")
+        rule.onAllNodesWithText("Ufer", substring = true).onFirst().performClick()
+        rule.waitForText("Saved as a card")
+    }
+
+    @Test
+    fun homeShowsDueCardsAndUnchosenWords() {
+        importSample(); saveBank()
+        rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
+        rule.waitForText("1 card due")
+        rule.waitForText("1 word still needs a meaning chosen")
+        rule.waitForText("Recent lookups")
+    }
+
+    @Test
+    fun reviewSession() {
+        importSample(); saveBank()
+        rule.setContent { LinguoTheme { ReviewScreen(app) {} } }
+        rule.waitForText("Show answer")
+        rule.waitForText("What is it in German, in this context?")
+        rule.onNodeWithText("Show answer").performClick()
+        rule.waitForText("How well did you know it?")
+        rule.onNodeWithText("Good").performClick()
+        rule.waitForText("Session done")
+    }
+
+    @Test
+    fun wordsListOffersMeaningsForUnchosenWord() {
+        importSample(); saveBank()
+        rule.setContent { LinguoTheme { WordsScreen(app, null, openWord = {}, openLookup = { _, _ -> }) } }
+        rule.waitForText("was saved without a meaning")
+        rule.waitForText("aufrechterhalten")
+        rule.onNodeWithText("aufrechterhalten").performClick()
+        rule.waitForText("2 saved")
+    }
+
+    @Test
+    fun statsAndWordDetailRender() {
+        importSample(); saveBank()
+        rule.setContent { LinguoTheme { StatsScreen(app) {} } }
+        rule.waitForText("Words known")
+        rule.waitForText("From looked up to learned")
+        rule.waitForText("Cards due, next 7 days")
+    }
+
+    @Test
+    fun settingsRender() {
+        importSample()
+        rule.setContent { LinguoTheme { SettingsScreen(app, onBack = {}, reimport = {}) } }
+        rule.waitForText("Target retention: 90%")
+        rule.waitForText("entries from your dict.cc file")
+    }
+}
