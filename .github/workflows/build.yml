@@ -45,6 +45,15 @@ jobs:
           body: Install linguo-${{ github.run_number }}.apk on your phone. It installs over the previous build and keeps your data.
           files: linguo-${{ github.run_number }}.apk
 
+      - name: Publish screen renders for UX review (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          cd app/build/screens && zip -q ../../../screens.zip *.png && cd -
+          gh release delete ux-screens -y --cleanup-tag || true
+          gh release create ux-screens screens.zip app/build/screens/*.png --prerelease --title "Screen renders (for review)" --notes "Rendered by the screenshot test of run ${{ github.run_number }}."
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

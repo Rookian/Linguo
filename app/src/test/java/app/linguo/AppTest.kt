@@ -41,7 +41,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /** A small file in dict.cc's download format, padded with filler so it passes the size check. */
-private val SAMPLE = buildString {
+internal val SAMPLE = buildString {
     appendLine("# English-German vocabulary database\tcompiled by dict.cc")
     appendLine("# Date and time\t2026-12-01")
     appendLine("bank [of a river]\tUfer {n}\tnoun\t[geogr.]")
