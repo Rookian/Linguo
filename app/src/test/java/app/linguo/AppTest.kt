@@ -154,8 +154,9 @@ class ScreensTest {
         // the suggestion row (its preview lists the translations), not the text field
         rule.onAllNodesWithText("Ufer", substring = true).onFirst().performClick()
         rule.waitForText("Tap the meaning you meant")
-        rule.waitForText("geography")
-        rule.onAllNodesWithText("Ufer", substring = true).onFirst().performClick()
+        // first (most likely) meaning; the rest may be below the small test window
+        rule.waitForText("finance")
+        rule.onAllNodesWithText("finance", substring = true).onFirst().performClick()
         rule.waitForText("Saved as a card")
     }
 
