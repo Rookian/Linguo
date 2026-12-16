@@ -151,7 +151,8 @@ class ScreensTest {
         rule.waitForText("Type a word")
         rule.onNode(hasSetTextAction()).performTextInput("bank")
         rule.waitForText("Ufer")
-        rule.onAllNodesWithText("bank").onFirst().performClick()
+        // the suggestion row (its preview lists the translations), not the text field
+        rule.onAllNodesWithText("Ufer", substring = true).onFirst().performClick()
         rule.waitForText("Tap the meaning you meant")
         rule.waitForText("geography")
         rule.onAllNodesWithText("Ufer", substring = true).onFirst().performClick()
@@ -185,8 +186,11 @@ class ScreensTest {
         rule.setContent { LinguoTheme { WordsScreen(app, null, openWord = {}, openLookup = { _, _ -> }) } }
         rule.waitForText("was saved without a meaning")
         rule.waitForText("aufrechterhalten")
-        rule.onNodeWithText("aufrechterhalten").performClick()
-        rule.waitForText("2 saved")
+        rule.onAllNodesWithText("aufrechterhalten", substring = true).onFirst().performClick()
+        rule.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            rule.onAllNodesWithText("was saved without a meaning", substring = true).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Test
