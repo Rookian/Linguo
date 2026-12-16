@@ -5,7 +5,11 @@ import androidx.lifecycle.viewModelScope
 import app.linguo.LinguoApp
 import app.linguo.core.Rating
 import app.linguo.core.intervalLabel
+import app.linguo.data.CardKind
 import app.linguo.data.CardView
+import app.linguo.data.SenseText
+import app.linguo.core.DictCc
+import app.linguo.core.Lang
 import app.linguo.data.toSched
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,6 +24,7 @@ sealed interface ReviewState {
         val total: Int,
         val intervals: Map<Rating, String>,
         val siblings: List<CardView>,
+        val alsoMeans: List<String> = emptyList(),
     ) : ReviewState
     data class Done(val reviewed: Int, val correct: Int, val minutes: Int, val emptyAtStart: Boolean) : ReviewState
 }
@@ -50,7 +55,7 @@ class ReviewViewModel(private val app: LinguoApp) : ViewModel() {
         }
     }
 
-    private fun showNext(emptyAtStart: Boolean = false) {
+    private suspend fun showNext(emptyAtStart: Boolean = false) {
         val overTime = System.currentTimeMillis() - started > SESSION_MS
         val next = queue.firstOrNull()
         if (next == null || (overTime && reviewed > 0)) {
@@ -62,7 +67,23 @@ class ReviewViewModel(private val app: LinguoApp) : ViewModel() {
         val now = System.currentTimeMillis()
         val intervals = repo.fsrs().preview(next.toSched(), now).mapValues { intervalLabel(now, it.value.due) }
         val siblings = (siblingsByWord[next.wordId] ?: emptyList()).filter { it.senseId != next.senseId && it.kind == next.kind }.distinctBy { it.senseId }
-        _state.value = ReviewState.Showing(next, false, reviewed + 1, maxOf(total, reviewed + queue.size), intervals, siblings)
+        _state.value = ReviewState.Showing(next, false, reviewed + 1, maxOf(total, reviewed + queue.size), intervals, siblings, alsoMeans(next))
+    }
+
+    /** Other translations of the same word in the dictionary ("also means …"). */
+    private suspend fun alsoMeans(c: CardView): List<String> {
+        val recognition = c.kind == CardKind.RECOGNITION
+        val from = if (recognition) Lang.EN else Lang.DE
+        val key = DictCc.key(if (recognition) c.en else c.de, from)
+        val current = SenseText.word(if (recognition) c.de else c.en, from.other).lowercase()
+        return app.dictionary.entriesAsync(key, from, limit = 40)
+            .map { row ->
+                val word = SenseText.word(row.target(from), from.other)
+                if (recognition && row.gender != null) "${row.gender.removeSuffix(" (pl)")} $word" else word
+            }
+            .filter { !it.lowercase().endsWith(current) }
+            .distinct()
+            .take(5)
     }
 
     fun reveal() {

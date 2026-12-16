@@ -125,7 +125,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
                 )
                 Text("Say it to yourself, then check.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Answer(card, recognition, s.siblings)
+                Answer(card, recognition, s.alsoMeans)
             }
         }
 
@@ -149,7 +149,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
 }
 
 @Composable
-private fun Answer(card: CardView, recognition: Boolean, siblings: List<CardView>) {
+private fun Answer(card: CardView, recognition: Boolean, alsoMeans: List<String>) {
     Panel(Modifier.padding(top = 20.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             if (recognition && card.gender != null) {
@@ -172,13 +172,8 @@ private fun Answer(card: CardView, recognition: Boolean, siblings: List<CardView
         if (enExtra || deExtra) {
             Text(full, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         }
-        if (siblings.isNotEmpty()) {
-            val others = siblings.joinToString("; ") { o ->
-                val t = if (recognition) listOfNotNull(o.gender?.removeSuffix(" (pl)"), SenseText.word(o.de, Lang.DE)).joinToString(" ") else SenseText.word(o.en, Lang.EN)
-                val h = SenseText.hint(o.en, o.de, o.subjects, if (recognition) Lang.EN else Lang.DE)
-                if (h.isNotEmpty()) "$t ($h)" else t
-            }
-            Text("You also saved: $others", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        if (alsoMeans.isNotEmpty()) {
+            Text("It also means: ${alsoMeans.joinToString(", ")}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
