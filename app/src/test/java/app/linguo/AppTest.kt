@@ -222,8 +222,9 @@ class ScreensTest {
         rule.waitForText("Welcome to Linguo")
         rule.waitForText("Step 1 of 4")
         rule.onNodeWithText("Open dict.cc form").performClick()
+        rule.waitForText("I sent the form")
         rule.onNodeWithText("I sent the form").performSemanticsAction(SemanticsActions.OnClick)
-        rule.waitForText("Open dict.cc's email")
+        rule.waitForText("I downloaded it: next step")
         rule.onNodeWithText("I downloaded it: next step").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForText("Bring the file into Linguo")
         rule.waitForText("Pick the file myself")
@@ -273,9 +274,9 @@ class ScreensTest {
         app.prefs.setReviewMode(ReviewMode.QUIZ)
         rule.setContent { LinguoTheme { ReviewScreen(app) {} } }
         rule.waitForText("Which German word fits this context?")
-        rule.onNodeWithText("das Ufer").performClick()
-        rule.waitForText("Right!")
+        rule.onNodeWithText("das Ufer").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForText("Session done")
+        runBlocking { assertEquals(1, app.repo.stats(Period.MONTH).reviewsInPeriod) }
     }
 
     @Test

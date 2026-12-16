@@ -114,7 +114,7 @@ class ScreenshotTest {
 
     @Test fun s06_quiz() {
         data(); app.prefs.setReviewMode(ReviewMode.QUIZ); show { ReviewScreen(app) {} }; waitFor("Which German"); snap("06-quiz")
-        rule.onAllNodesWithText("die Bank").onFirst().performClick(); waitFor("Continue"); snap("06-quiz-wrong")
+        rule.onAllNodesWithText("die Bank").onFirst().performSemanticsAction(SemanticsActions.OnClick); waitFor("Continue"); snap("06-quiz-wrong")
     }
 
     @Test fun s06_review() {
