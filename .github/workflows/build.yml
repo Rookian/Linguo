@@ -25,6 +25,9 @@ jobs:
       - name: Test core logic and build the APK
         run: ./gradlew :core:test :app:testDebugUnitTest :app:assembleRelease --stacktrace
 
+      - name: Show Room schema (for writing migrations)
+        run: cat app/schemas/app.linguo.data.UserDb/*.json | grep -E '"version"|createSql|"tableName"' || true
+
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk linguo-${{ github.run_number }}.apk
 
