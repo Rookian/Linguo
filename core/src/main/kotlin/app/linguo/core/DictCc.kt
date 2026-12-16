@@ -18,11 +18,11 @@ data class DictEntry(
 )
 
 object DictCc {
-    private val bracket = Regex("\\[[^\\]]*]")
-    private val curly = Regex("\\{[^}]*}")
+    private val bracket = Regex("\\[[^\\]]*\\]")
+    private val curly = Regex("\\{[^\\}]*\\}")
     private val angle = Regex("<[^>]*>")
     private val paren = Regex("\\([^)]*\\)")
-    private val genderMark = Regex("\\{(m|f|n|pl)}")
+    private val genderMark = Regex("\\{(m|f|n|pl)\\}")
     private val placeholderEn = Regex("\\b(sb\\.|sth\\.|sb's|sth's|one's|oneself|so\\.)", RegexOption.IGNORE_CASE)
     private val spaces = Regex("\\s+")
     private val placeholderDe = Regex("\\b(etw\\.|jdn\\.|jdm\\.|jds\\.|jd\\.|etw\\b)", RegexOption.IGNORE_CASE)
