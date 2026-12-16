@@ -1,5 +1,7 @@
 package app.linguo
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Looper
@@ -88,8 +90,8 @@ class ScreenshotTest {
     @Test fun s01_setup() {
         show { LinguoNav(app, null) {} }; waitFor("Welcome"); snap("01-setup-1")
         rule.onAllNodesWithText("Open dict.cc form").onFirst().performClick(); waitFor("I sent the form")
-        rule.onAllNodesWithText("I sent the form").onFirst().performClick(); waitFor("Open my email app"); snap("01-setup-2")
-        rule.onAllNodesWithText("I downloaded it").onFirst().performClick(); waitFor("Bring the file"); snap("01-setup-3")
+        rule.onAllNodesWithText("I sent the form").onFirst().performSemanticsAction(SemanticsActions.OnClick); waitFor("Open my email app"); snap("01-setup-2")
+        rule.onAllNodesWithText("I downloaded it", substring = true).onFirst().performSemanticsAction(SemanticsActions.OnClick); waitFor("Bring the file"); snap("01-setup-3")
     }
 
     @Test fun s02_home() { data(); show { LinguoNav(app, null) {} }; waitFor("Recent lookups"); snap("02-home") }

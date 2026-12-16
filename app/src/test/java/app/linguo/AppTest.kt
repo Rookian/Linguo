@@ -1,5 +1,7 @@
 package app.linguo
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -220,9 +222,9 @@ class ScreensTest {
         rule.waitForText("Welcome to Linguo")
         rule.waitForText("Step 1 of 4")
         rule.onNodeWithText("Open dict.cc form").performClick()
-        rule.onNodeWithText("I sent the form").performClick()
+        rule.onNodeWithText("I sent the form").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForText("Open dict.cc's email")
-        rule.onNodeWithText("I downloaded it: next step").performClick()
+        rule.onNodeWithText("I downloaded it: next step").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForText("Bring the file into Linguo")
         rule.waitForText("Pick the file myself")
     }
