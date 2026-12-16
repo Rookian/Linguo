@@ -58,7 +58,7 @@ object SenseText {
 }
 
 class Repository(
-    private val db: UserDb,
+    val db: UserDb,
     private val prefs: Prefs,
 ) {
     private val dao = db.dao()
@@ -96,23 +96,43 @@ class Repository(
         word
     }
 
-    /** Picks a meaning: copies its text and creates its two cards (S2, S3). Returns the sense id. */
-    suspend fun chooseSense(wordId: Long, row: DictRow): Long = db.withTransaction {
+    /**
+     * Picks a meaning in a lookup. The first pick of a lookup starts a context with its two cards
+     * (recognition now, production from tomorrow); further picks in the same lookup ([contextId])
+     * are synonyms on those cards. Picking a meaning that an earlier context already has reuses
+     * that context instead of making a duplicate card. Returns (sense id, context id).
+     */
+    suspend fun chooseSense(wordId: Long, row: DictRow, contextId: Long? = null, note: String = ""): Pair<Long, Long> = db.withTransaction {
         val now = System.currentTimeMillis()
+        if (contextId == null) {
+            dao.senses(wordId).firstOrNull { it.dictId == row.id && it.contextId != null }?.let { existing ->
+                dao.makeWordDue(wordId, now)
+                return@withTransaction existing.id to existing.contextId!!
+            }
+        }
+        val ctx = contextId ?: dao.insertContext(ContextEntity(wordId = wordId, note = note.trim(), createdAt = now))
         val senseId = dao.insertSense(
-            SenseEntity(wordId = wordId, dictId = row.id, en = row.en, de = row.de, gender = row.gender, wordClass = row.wordClass, subjects = row.subjects, createdAt = now),
+            SenseEntity(wordId = wordId, dictId = row.id, en = row.en, de = row.de, gender = row.gender, wordClass = row.wordClass, subjects = row.subjects, createdAt = now, contextId = ctx),
         )
-        dao.insertCard(CardEntity(senseId = senseId, kind = CardKind.RECOGNITION, due = now, availableAt = now, createdAt = now))
-        // The production card is introduced on a later day.
-        dao.insertCard(CardEntity(senseId = senseId, kind = CardKind.PRODUCTION, due = now + Fsrs.DAY_MS, availableAt = startOfToday() + Fsrs.DAY_MS, createdAt = now))
+        if (contextId == null) {
+            dao.insertCard(CardEntity(senseId = senseId, kind = CardKind.RECOGNITION, due = now, availableAt = now, createdAt = now))
+            dao.insertCard(CardEntity(senseId = senseId, kind = CardKind.PRODUCTION, due = now + Fsrs.DAY_MS, availableAt = startOfToday() + Fsrs.DAY_MS, createdAt = now))
+        }
         dao.setWordStatus(wordId, WordStatus.ACTIVE, now)
-        senseId
+        senseId to ctx
     }
 
+    /** Removes a meaning. Its context keeps its cards while it has other meanings; the last one takes the cards with it. */
     suspend fun removeSense(senseId: Long) = db.withTransaction {
         val s = dao.sense(senseId) ?: return@withTransaction
-        dao.deleteReviewsOfSense(senseId)
-        dao.deleteCardsOfSense(senseId)
+        val others = s.contextId?.let { dao.sensesInContext(it) }.orEmpty().filter { it.id != senseId }
+        if (others.isNotEmpty()) {
+            dao.moveCards(senseId, others.first().id)
+        } else {
+            dao.deleteReviewsOfSense(senseId)
+            dao.deleteCardsOfSense(senseId)
+            s.contextId?.let { dao.deleteContext(it) }
+        }
         dao.deleteSense(senseId)
         if (dao.senses(s.wordId).isEmpty()) {
             val w = dao.wordById(s.wordId)
@@ -121,6 +141,10 @@ class Repository(
     }
 
     suspend fun setNote(wordId: Long, note: String) = dao.setNote(wordId, note.trim())
+    suspend fun setContextNote(contextId: Long, note: String) = dao.setContextNote(contextId, note.trim())
+    fun contexts(wordId: Long) = dao.observeContexts(wordId)
+    fun sensesInContext(contextId: Long) = dao.observeSensesInContext(contextId)
+    suspend fun sensesInContextNow(contextId: Long) = dao.sensesInContext(contextId)
 
     suspend fun setStatus(wordId: Long, status: Int) = dao.setWordStatus(wordId, status, System.currentTimeMillis())
 
@@ -134,6 +158,7 @@ class Repository(
     suspend fun purgeDeleted() = db.withTransaction {
         for (id in dao.deletedWordIds(System.currentTimeMillis() - 60_000)) {
             for (s in dao.senses(id)) { dao.deleteReviewsOfSense(s.id); dao.deleteCardsOfSense(s.id); dao.deleteSense(s.id) }
+            dao.deleteContextsOfWord(id)
             dao.detachLookups(id)
             dao.deleteWord(id)
         }
@@ -196,9 +221,13 @@ class Repository(
         val words = dao.allWords().filter { it.status != WordStatus.DELETED }
         val wordById = words.associateBy { it.id }
         val activeWordIds = words.filter { it.status == WordStatus.ACTIVE }.map { it.id }.toSet()
-        val senses = dao.allSenses().filter { it.wordId in activeWordIds }
-        val senseIds = senses.map { it.id }.toSet()
-        val cards = dao.activeCards().filter { it.senseId in senseIds }
+        val allSenses = dao.allSenses().filter { it.wordId in activeWordIds }
+        val allIds = allSenses.map { it.id }.toSet()
+        val cards = dao.activeCards().filter { it.senseId in allIds }
+        // One entry per context: its anchor sense (the one holding the cards), with all its synonyms.
+        val anchorIds = cards.map { it.senseId }.toSet()
+        val senses = allSenses.filter { it.id in anchorIds }
+        val synonyms = allSenses.groupBy { it.contextId ?: -it.id }
         val cardIds = cards.map { it.id }.toSet()
         StatsCalc.compute(
             period = period,
@@ -207,7 +236,12 @@ class Repository(
             words = words.map { WordInfo(it.id, it.headword, it.lookupCount, it.status == WordStatus.UNCHOSEN, it.status == WordStatus.IGNORED) },
             senses = senses.map { s ->
                 val dir = Lang.valueOf(wordById[s.wordId]?.dir ?: "EN")
-                SenseInfo(s.id, s.wordId, SenseText.word(if (dir == Lang.EN) s.en else s.de, dir), SenseText.word(if (dir == Lang.EN) s.de else s.en, dir.other), s.subjects, s.createdAt)
+                val group = synonyms[s.contextId ?: -s.id] ?: listOf(s)
+                val head = SenseText.word(if (dir == Lang.EN) s.en else s.de, dir)
+                val hint = SenseText.hint(s.en, s.de, s.subjects, dir)
+                val label = if (hint.isNotEmpty()) "$head ($hint)" else head
+                val translation = group.map { SenseText.word(if (dir == Lang.EN) it.de else it.en, dir.other) }.distinct().joinToString(" / ")
+                SenseInfo(s.id, s.wordId, label, translation, group.joinToString(" ") { it.subjects }, s.createdAt)
             },
             cards = cards.map { CardInfo(it.id, it.senseId, it.kind, CardState.of(it.state), it.due, it.scheduledDays, it.reps, it.lapses) },
             reviews = dao.allReviews().filter { it.cardId in cardIds }.map { ReviewInfo(it.cardId, it.reviewedAt, it.rating, it.durationMs, it.scheduledDays, it.stateBefore) },

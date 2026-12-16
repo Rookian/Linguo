@@ -7,6 +7,7 @@ import app.linguo.core.Rating
 import app.linguo.core.intervalLabel
 import app.linguo.data.CardKind
 import app.linguo.data.CardView
+import app.linguo.data.SenseEntity
 import app.linguo.data.SenseText
 import app.linguo.core.DictCc
 import app.linguo.core.Lang
@@ -25,6 +26,8 @@ sealed interface ReviewState {
         val intervals: Map<Rating, String>,
         val siblings: List<CardView>,
         val alsoMeans: List<String> = emptyList(),
+        /** All meanings of the card's context, the card's own first; any of them is right. */
+        val synonyms: List<SenseEntity> = emptyList(),
     ) : ReviewState
     data class Done(val reviewed: Int, val correct: Int, val minutes: Int, val emptyAtStart: Boolean) : ReviewState
 }
@@ -67,21 +70,23 @@ class ReviewViewModel(private val app: LinguoApp) : ViewModel() {
         val now = System.currentTimeMillis()
         val intervals = repo.fsrs().preview(next.toSched(), now).mapValues { intervalLabel(now, it.value.due) }
         val siblings = (siblingsByWord[next.wordId] ?: emptyList()).filter { it.senseId != next.senseId && it.kind == next.kind }.distinctBy { it.senseId }
-        _state.value = ReviewState.Showing(next, false, reviewed + 1, maxOf(total, reviewed + queue.size), intervals, siblings, alsoMeans(next))
+        val synonyms = next.contextId?.let { repo.sensesInContextNow(it) }.orEmpty().sortedBy { it.id != next.senseId }
+        _state.value = ReviewState.Showing(next, false, reviewed + 1, maxOf(total, reviewed + queue.size), intervals, siblings, alsoMeans(next, synonyms), synonyms)
     }
 
     /** Other translations of the same word in the dictionary ("also means …"). */
-    private suspend fun alsoMeans(c: CardView): List<String> {
+    private suspend fun alsoMeans(c: CardView, synonyms: List<SenseEntity>): List<String> {
         val recognition = c.kind == CardKind.RECOGNITION
         val from = if (recognition) Lang.EN else Lang.DE
         val key = DictCc.key(if (recognition) c.en else c.de, from)
-        val current = SenseText.word(if (recognition) c.de else c.en, from.other).lowercase()
+        val answers = (synonyms.map { if (recognition) it.de else it.en } + (if (recognition) c.de else c.en))
+            .map { SenseText.word(it, from.other).lowercase() }.toSet()
         return app.dictionary.entriesAsync(key, from, limit = 40)
             .map { row ->
                 val word = SenseText.word(row.target(from), from.other)
                 if (recognition && row.gender != null) "${row.gender.removeSuffix(" (pl)")} $word" else word
             }
-            .filter { !it.lowercase().endsWith(current) }
+            .filter { m -> answers.none { m.lowercase().endsWith(it) } }
             .distinct()
             .take(5)
     }

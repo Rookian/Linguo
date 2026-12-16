@@ -71,6 +71,7 @@ class WordDetailViewModel(private val app: LinguoApp, private val wordId: Long) 
     val cards: StateFlow<List<CardEntity>> = repo.cardsOfWord(wordId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val reviews: StateFlow<List<ReviewEntity>> = repo.reviewsOfWord(wordId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val lookups: StateFlow<List<LookupEntity>> = repo.lookupsOfWord(wordId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val contexts: StateFlow<List<app.linguo.data.ContextEntity>> = repo.contexts(wordId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var noteJob: Job? = null
     fun setNote(text: String) { noteJob?.cancel(); noteJob = app.scope.launch { delay(400); repo.setNote(wordId, text) } }
@@ -96,9 +97,9 @@ fun WordDetailScreen(app: LinguoApp, wordId: Long, onBack: () -> Unit, openLooku
     val cards by vm.cards.collectAsStateWithLifecycle()
     val reviews by vm.reviews.collectAsStateWithLifecycle()
     val lookups by vm.lookups.collectAsStateWithLifecycle()
+    val contexts by vm.contexts.collectAsStateWithLifecycle()
     val w = word ?: return
     val dir = Lang.valueOf(w.dir)
-    var note by remember(w.id) { mutableStateOf(w.note) }
 
     LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)) {
         item {
@@ -112,21 +113,30 @@ fun WordDetailScreen(app: LinguoApp, wordId: Long, onBack: () -> Unit, openLooku
                 "Looked up ${w.lookupCount}× · first on ${fmtDate(w.createdAt)}" + if (w.status == WordStatus.IGNORED) " · not learning" else "",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            SectionTitle("Meanings you're learning")
+            SectionTitle("Cards (one per lookup context)")
             if (senses.isEmpty()) {
                 Text("No meaning chosen yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(senses, key = { it.id }) { s ->
+        // One card per lookup context; its meanings are synonyms.
+        val groups = senses.groupBy { it.contextId ?: -it.id }.values.toList()
+        items(groups, key = { it.first().contextId ?: -it.first().id }) { group ->
             Panel(Modifier.padding(bottom = 8.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    if (dir == Lang.EN) { Article(s.gender, size = 16); if (s.gender != null) Spacer(Modifier.width(6.dp)) }
-                    Text(SenseText.word(if (dir == Lang.EN) s.de else s.en, dir.other), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { vm.removeSense(s.id) }) { Text("Remove") }
+                val note = group.first().contextId?.let { id -> contexts.firstOrNull { it.id == id }?.note }.orEmpty()
+                if (note.isNotBlank()) Text("“$note”", fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, modifier = Modifier.padding(bottom = 4.dp))
+                group.forEach { s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (dir == Lang.EN) { Article(s.gender, size = 16); if (s.gender != null) Spacer(Modifier.width(6.dp)) }
+                        Column(Modifier.weight(1f)) {
+                            Text(SenseText.word(if (dir == Lang.EN) s.de else s.en, dir.other), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                            val hint = SenseText.hint(s.en, s.de, s.subjects, dir)
+                            if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        }
+                        TextButton(onClick = { vm.removeSense(s.id) }) { Text("Remove") }
+                    }
                 }
-                val hint = SenseText.hint(s.en, s.de, s.subjects, dir)
-                if (hint.isNotEmpty()) Text(hint, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                cards.filter { it.senseId == s.id }.forEach { c ->
+                val ids = group.map { it.id }.toSet()
+                cards.filter { it.senseId in ids }.forEach { c ->
                     val kind = if (c.kind == CardKind.RECOGNITION) "English → German" else "German → English"
                     val status = when {
                         c.reps == 0 -> "new"
@@ -139,20 +149,7 @@ fun WordDetailScreen(app: LinguoApp, wordId: Long, onBack: () -> Unit, openLooku
             }
         }
         item {
-            OutlinedButton(onClick = { openLookup(w.key, dir) }, shape = RoundedCornerShape(12.dp)) { Text("Change meanings") }
-            SectionTitle("Where you saw it")
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it; vm.setNote(it) },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("The sentence where you met the word") },
-                minLines = 2,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                ),
-            )
+            OutlinedButton(onClick = { openLookup(w.key, dir) }, shape = RoundedCornerShape(12.dp)) { Text("Look it up again (new context)") }
             Spacer(Modifier.size(12.dp))
             if (w.status == WordStatus.IGNORED) OutlinedButton(onClick = { vm.restore() }) { Text("Learn this word again") }
             else TextButton(onClick = { vm.ignore() }) { Text("Don't learn this word") }

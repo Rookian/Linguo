@@ -79,7 +79,8 @@ fun LookupScreen(app: LinguoApp, key: String, dir: Lang, query: String, onBack: 
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
-    var note by remember(word?.id) { mutableStateOf(word?.note.orEmpty()) }
+    val savedBefore by vm.savedBefore.collectAsStateWithLifecycle()
+    var note by remember { mutableStateOf("") }
 
     Box(Modifier.fillMaxSize().imePadding()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp)) {
@@ -122,20 +123,26 @@ fun LookupScreen(app: LinguoApp, key: String, dir: Lang, query: String, onBack: 
                 Text(
                     if (state.rows.size > 1) "Tap the meaning you meant" else "Tap to learn this meaning",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(top = 20.dp),
                 )
+                if (state.rows.size > 1) Text(
+                    "Several fit here? Tap them all: they become one card, and any of them counts as right.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(10.dp))
                 if (state.loading) Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (!state.loading && state.rows.isEmpty()) Text("No entries found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val rows = if (showAll) state.rows else state.rows.take(INITIAL)
             items(rows, key = { it.id }) { row ->
-                SenseOption(row, dir, selected = row.id in chosen) {
+                SenseOption(row, dir, selected = row.id in chosen, savedBefore = row.id in savedBefore && row.id !in chosen) {
                     val wasChosen = row.id in chosen
+                    val first = chosen.isEmpty()
                     vm.toggle(row)
                     if (!wasChosen) scope.launch {
                         snackbar.currentSnackbarData?.dismiss()
                         val r = snackbar.showSnackbar(
-                            "Saved as a card: ${vm.cardLabel(row)}",
+                            if (first) "Saved as a card: ${vm.cardLabel(row)}" else "Added to the same card as another right answer",
                             actionLabel = "Undo",
                             duration = SnackbarDuration.Short,
                         )
@@ -177,7 +184,7 @@ fun LookupScreen(app: LinguoApp, key: String, dir: Lang, query: String, onBack: 
 private const val INITIAL = 25
 
 @Composable
-private fun SenseOption(row: DictRow, dir: Lang, selected: Boolean, onClick: () -> Unit) {
+private fun SenseOption(row: DictRow, dir: Lang, selected: Boolean, savedBefore: Boolean, onClick: () -> Unit) {
     val border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
     Row(
@@ -206,6 +213,7 @@ private fun SenseOption(row: DictRow, dir: Lang, selected: Boolean, onClick: () 
             }
             val src = DictCc.display(row.source(dir))
             Text(src, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (savedBefore) Text("Already learning this from an earlier lookup", fontSize = 12.sp, color = X.c.good)
         }
         Icon(
             if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,

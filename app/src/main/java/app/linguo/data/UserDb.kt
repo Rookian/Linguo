@@ -37,11 +37,30 @@ data class WordEntity(
     @ColumnInfo(name = "status_changed_at") val statusChangedAt: Long = 0,
 )
 
-/** A chosen meaning: a copy of the dictionary text, so a dictionary update never breaks a card. */
+/**
+ * One lookup's context: the meanings picked together in one lookup are synonyms on one card
+ * (and its reverse card). Looking the word up again for another meaning makes a new context.
+ */
+@Entity(
+    tableName = "contexts",
+    foreignKeys = [ForeignKey(entity = WordEntity::class, parentColumns = ["id"], childColumns = ["word_id"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("word_id")],
+)
+data class ContextEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "word_id") val wordId: Long,
+    val note: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+/**
+ * A chosen meaning: a copy of the dictionary text, so a dictionary update never breaks a card.
+ * Cards hang off the first sense of a context (its "anchor"); the context's other senses are synonyms.
+ */
 @Entity(
     tableName = "senses",
     foreignKeys = [ForeignKey(entity = WordEntity::class, parentColumns = ["id"], childColumns = ["word_id"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("word_id")],
+    indices = [Index("word_id"), Index("context_id")],
 )
 data class SenseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -53,6 +72,7 @@ data class SenseEntity(
     @ColumnInfo(name = "word_class") val wordClass: String,
     val subjects: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "context_id") val contextId: Long? = null,
 )
 
 object CardKind {
@@ -122,6 +142,7 @@ data class CardView(
     val headword: String,
     val dir: String,
     val note: String,
+    val contextId: Long?,
 )
 
 /** A word row for the Words list. */
@@ -226,6 +247,36 @@ interface UserDao {
     @Query("SELECT * FROM senses")
     suspend fun allSenses(): List<SenseEntity>
 
+    // contexts
+    @Insert suspend fun insertContext(c: ContextEntity): Long
+
+    @Query("SELECT * FROM contexts WHERE id = :id")
+    suspend fun context(id: Long): ContextEntity?
+
+    @Query("SELECT * FROM contexts WHERE word_id = :wordId ORDER BY created_at")
+    fun observeContexts(wordId: Long): Flow<List<ContextEntity>>
+
+    @Query("UPDATE contexts SET note = :note WHERE id = :id")
+    suspend fun setContextNote(id: Long, note: String)
+
+    @Query("DELETE FROM contexts WHERE id = :id")
+    suspend fun deleteContext(id: Long)
+
+    @Query("DELETE FROM contexts WHERE word_id = :wordId")
+    suspend fun deleteContextsOfWord(wordId: Long)
+
+    @Query("SELECT * FROM senses WHERE context_id = :contextId ORDER BY id")
+    suspend fun sensesInContext(contextId: Long): List<SenseEntity>
+
+    @Query("SELECT * FROM senses WHERE context_id = :contextId ORDER BY id")
+    fun observeSensesInContext(contextId: Long): Flow<List<SenseEntity>>
+
+    @Query("UPDATE cards SET sense_id = :to WHERE sense_id = :from")
+    suspend fun moveCards(from: Long, to: Long)
+
+    @Query("SELECT COUNT(*) FROM cards WHERE sense_id = :senseId")
+    suspend fun cardCount(senseId: Long): Int
+
     // cards
     @Insert suspend fun insertCard(c: CardEntity): Long
     @Update suspend fun updateCard(c: CardEntity)
@@ -243,8 +294,9 @@ interface UserDao {
         """
         SELECT c.id AS cardId, c.kind, c.state, c.due, c.stability, c.difficulty, c.scheduled_days AS scheduledDays, c.reps, c.lapses,
                c.last_review AS lastReview, s.id AS senseId, s.en, s.de, s.gender, s.word_class AS wordClass, s.subjects,
-               w.id AS wordId, w.headword, w.dir, w.note
+               w.id AS wordId, w.headword, w.dir, CASE WHEN x.note IS NULL OR x.note = '' THEN w.note ELSE x.note END AS note, s.context_id AS contextId
         FROM cards c JOIN senses s ON c.sense_id = s.id JOIN words w ON s.word_id = w.id
+        LEFT JOIN contexts x ON s.context_id = x.id
         WHERE w.status = 1
         """
     )
@@ -298,8 +350,8 @@ interface UserDao {
 }
 
 @Database(
-    entities = [WordEntity::class, SenseEntity::class, CardEntity::class, ReviewEntity::class, LookupEntity::class],
-    version = 1,
+    entities = [WordEntity::class, ContextEntity::class, SenseEntity::class, CardEntity::class, ReviewEntity::class, LookupEntity::class],
+    version = 2,
     exportSchema = true,
 )
 abstract class UserDb : RoomDatabase() {
@@ -307,6 +359,6 @@ abstract class UserDb : RoomDatabase() {
 
     companion object {
         fun create(context: Context): UserDb =
-            Room.databaseBuilder(context, UserDb::class.java, "linguo.db").build()
+            Room.databaseBuilder(context, UserDb::class.java, "linguo.db").addMigrations(MIGRATION_1_2).build()
     }
 }

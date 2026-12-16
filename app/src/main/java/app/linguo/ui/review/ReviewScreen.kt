@@ -74,7 +74,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
     val en = SenseText.word(card.en, Lang.EN)
     val de = SenseText.word(card.de, Lang.DE)
     val promptLang = if (recognition) Lang.EN else Lang.DE
-    val prompt = if (recognition) en else de
+    val prompt = if (recognition) en else (s.synonyms.map { SenseText.word(it.de, Lang.DE) }.distinct().ifEmpty { listOf(de) }).joinToString(" / ")
     val promptHint = SenseText.hint(card.en, card.de, card.subjects, promptLang)
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
@@ -125,7 +125,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
                 )
                 Text("Say it to yourself, then check.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Answer(card, recognition, s.alsoMeans)
+                Answer(card, recognition, s.alsoMeans, s.synonyms)
             }
         }
 
@@ -149,8 +149,12 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
 }
 
 @Composable
-private fun Answer(card: CardView, recognition: Boolean, alsoMeans: List<String>) {
+private fun Answer(card: CardView, recognition: Boolean, alsoMeans: List<String>, synonyms: List<app.linguo.data.SenseEntity>) {
     Panel(Modifier.padding(top = 20.dp)) {
+        // Other right answers picked in the same lookup (synonyms here).
+        val extra = synonyms.drop(1).map { o ->
+            if (recognition) listOfNotNull(o.gender?.removeSuffix(" (pl)"), SenseText.word(o.de, Lang.DE)).joinToString(" ") else SenseText.word(o.en, Lang.EN)
+        }.distinct()
         Row(verticalAlignment = Alignment.Bottom) {
             if (recognition && card.gender != null) {
                 Article(card.gender, size = 24)
@@ -165,6 +169,7 @@ private fun Answer(card: CardView, recognition: Boolean, alsoMeans: List<String>
                 color = if (recognition) genderColor(card.gender).takeIf { card.gender != null } ?: MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
             )
         }
+        if (extra.isNotEmpty()) Text("Also right: ${extra.joinToString(", ")}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         // The full dictionary line, only when it adds something (comments, optional parts).
         val full = "${DictCc.display(card.en)}  ↔  ${DictCc.display(card.de)}"
         val enExtra = DictCc.display(card.en).removePrefix("to ") != SenseText.word(card.en, Lang.EN)

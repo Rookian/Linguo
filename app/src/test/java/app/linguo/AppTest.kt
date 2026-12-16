@@ -62,6 +62,11 @@ private val SAMPLE = buildString {
 class DataFlowTest {
     private val app: LinguoApp get() = ApplicationProvider.getApplicationContext()
 
+    private suspend fun importSample() {
+        val f = File(app.cacheDir, "dict.txt").apply { writeText(SAMPLE) }
+        app.dictionary.import(Uri.fromFile(f))
+    }
+
     @Test
     fun importSearchSaveReviewStats() = runBlocking {
         val f = File(app.cacheDir, "dict.txt").apply { writeText(SAMPLE) }
@@ -112,6 +117,50 @@ class DataFlowTest {
         File(root, "notes.txt").writeText("just some notes\n".repeat(2000))
         val found = app.linguoFind(root)
         assertEquals(listOf("7a3f9b.zip", "my-dict.txt"), found.map { it.file.name }.sorted())
+    }
+
+    @Test
+    fun meaningsPickedInOneLookupAreOneCard() = runBlocking {
+        importSample()
+        val rows = app.dictionary.entries("sustain", Lang.EN)
+        val w = app.repo.recordLookup("sustain", "sustain", Lang.EN, "sustain")
+        val (_, ctx) = app.repo.chooseSense(w.id, rows[0])
+        app.repo.chooseSense(w.id, rows[1], ctx)
+        val queue = app.repo.sessionQueue(null)
+        assertEquals(1, queue.size)
+        assertEquals(2, app.repo.sensesInContextNow(ctx).size)
+
+        // a later lookup picking an already learned meaning reuses that card
+        val (_, again) = app.repo.chooseSense(w.id, rows[1])
+        assertEquals(ctx, again)
+        assertEquals(1, app.repo.sessionQueue(null).size)
+
+        // removing the card-holding meaning keeps the card on the other one
+        app.repo.removeSense(app.repo.sensesInContextNow(ctx).first().id)
+        assertEquals(1, app.repo.sessionQueue(null).size)
+    }
+
+    @Test
+    fun startupUpdateMergesOldPerMeaningCards() = runBlocking {
+        importSample()
+        val rows = app.dictionary.entries("sustain", Lang.EN)
+        val w = app.repo.recordLookup("sustain", "sustain", Lang.EN, "sustain")
+        // the old model: each meaning its own context-less sense with two cards
+        val sql = app.repo.db.openHelper.writableDatabase
+        app.repo.chooseSense(w.id, rows[0]); app.repo.chooseSense(w.id, rows[1], null)
+        sql.execSQL("UPDATE senses SET context_id = NULL")
+        sql.execSQL("DELETE FROM contexts")
+        val q = app.repo.sessionQueue(null)
+        app.repo.answer(q[0], Rating.GOOD, 1000)
+        app.repo.answer(q[1], Rating.AGAIN, 1000)
+        sql.query("SELECT COUNT(*) FROM cards WHERE kind = 0").use { it.moveToFirst(); assertEquals(2, it.getInt(0)) }
+
+        app.linguo.data.groupSensesIntoContexts(sql)
+
+        sql.query("SELECT COUNT(*) FROM cards WHERE kind = 0").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+        sql.query("SELECT COUNT(*) FROM reviews").use { it.moveToFirst(); assertEquals(2, it.getInt(0)) }
+        sql.query("SELECT COUNT(DISTINCT card_id) FROM reviews").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+        sql.query("SELECT COUNT(*) FROM contexts").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
     }
 
     @Test
