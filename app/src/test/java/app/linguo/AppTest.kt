@@ -221,7 +221,7 @@ class ScreensTest {
         rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
         rule.waitForText("Welcome to Linguo")
         rule.waitForText("Step 1 of 4")
-        rule.onNodeWithText("Open dict.cc form").performClick()
+        rule.onNodeWithText("Open dict.cc form").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForText("I sent the form")
         rule.onNodeWithText("I sent the form").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForText("I downloaded it: next step")
