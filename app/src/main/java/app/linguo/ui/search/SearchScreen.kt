@@ -41,6 +41,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -80,6 +85,12 @@ fun SearchScreen(
     val home by vm.home.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // The last search is kept but fully selected, so typing a new word replaces it.
+    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(0, query.length))) }
+    var selectAllOnTap by remember { mutableStateOf(false) }
+    LaunchedEffect(query) {
+        if (query != field.text) field = TextFieldValue(query, TextRange(query.length))
+    }
 
     LaunchedEffect(incoming) {
         if (incoming != null) { vm.setQuery(incoming); onIncomingConsumed() }
@@ -102,9 +113,22 @@ fun SearchScreen(
         }
 
         OutlinedTextField(
-            value = query,
-            onValueChange = vm::setQuery,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus),
+            value = field,
+            onValueChange = { v ->
+                field = if (selectAllOnTap && v.text == field.text) {
+                    // the tap that focused the box would place the cursor; keep everything selected instead
+                    v.copy(selection = TextRange(0, v.text.length))
+                } else v
+                selectAllOnTap = false
+                if (v.text != query) vm.setQuery(v.text)
+            },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus)
+                .onFocusChanged {
+                    if (it.isFocused) {
+                        field = field.copy(selection = TextRange(0, field.text.length))
+                        selectAllOnTap = true
+                    } else selectAllOnTap = false
+                },
             placeholder = { Text("Type a word") },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = {
