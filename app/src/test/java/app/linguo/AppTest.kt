@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linguo.core.Lang
 import app.linguo.core.Period
 import app.linguo.core.Rating
+import app.linguo.data.groupSensesIntoContexts
 import app.linguo.data.ImportState
 import app.linguo.ui.LinguoNav
 import app.linguo.ui.settings.DICTCC_REQUEST_URL
@@ -155,7 +156,7 @@ class DataFlowTest {
         app.repo.answer(q[1], Rating.AGAIN, 1000)
         sql.query("SELECT COUNT(*) FROM cards WHERE kind = 0").use { it.moveToFirst(); assertEquals(2, it.getInt(0)) }
 
-        app.linguo.data.groupSensesIntoContexts(sql)
+        groupSensesIntoContexts(sql)
 
         sql.query("SELECT COUNT(*) FROM cards WHERE kind = 0").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
         sql.query("SELECT COUNT(*) FROM reviews").use { it.moveToFirst(); assertEquals(2, it.getInt(0)) }
