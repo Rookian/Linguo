@@ -112,6 +112,13 @@ class DataFlowTest {
     }
 
     @Test
+    fun recognisesDictCcLinks() {
+        assertEquals("https://www1.dict.cc/download/abc123/", app.linguo.ui.settings.dictCcLink("Hi, here: https://www1.dict.cc/download/abc123/ Thanks."))
+        assertEquals(null, app.linguo.ui.settings.dictCcLink("https://example.com/file.zip"))
+        assertEquals(null, app.linguo.ui.settings.dictCcLink(app.linguo.ui.settings.DICTCC_REQUEST_URL))
+    }
+
+    @Test
     fun importsZip() = runBlocking {
         val f = File(app.cacheDir, "dict.zip")
         ZipOutputStream(f.outputStream()).use { z ->
@@ -156,8 +163,12 @@ class ScreensTest {
     @Test
     fun firstRunAsksForTheDictCcFile() {
         rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
-        rule.waitForText("Find it on my phone")
-        rule.waitForText("Choose the file myself")
+        rule.waitForText("Welcome to Linguo")
+        rule.onNodeWithText("Start").performClick()
+        rule.waitForText("Step 1 of 3")
+        rule.onNodeWithText("I sent the form").performClick()
+        rule.waitForText("Check your email")
+        rule.waitForText("Open my email app")
     }
 
     @Test

@@ -6,6 +6,8 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Only for getting your dict.cc word list inside the app; lookups and learning stay offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent>

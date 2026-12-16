@@ -47,6 +47,7 @@ data class SearchResult(
 
 sealed interface ImportState {
     data object Idle : ImportState
+    data class Downloading(val progress: Float?, val bytes: Long) : ImportState
     data class Running(val progress: Float, val entries: Int) : ImportState
     data class Done(val entries: Int) : ImportState
     data class Failed(val message: String) : ImportState
@@ -254,6 +255,59 @@ class Dictionary(private val context: Context) {
             tmp.delete()
             _state.value = ImportState.Failed(t.message ?: t.toString())
         }
+    }
+
+    /**
+     * Downloads the word list from the link dict.cc gives you (caught inside the in-app browser,
+     * with its cookies), then imports it. No file handling for the user.
+     */
+    suspend fun downloadAndImport(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) = withContext(Dispatchers.IO) {
+        val name = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+        val dir = File(context.filesDir, "download").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val target = File(dir, if (name.endsWith(".zip", true) || name.endsWith(".txt", true)) name else "$name.zip")
+        _state.value = ImportState.Downloading(null, 0)
+        try {
+            var conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            var redirects = 0
+            while (true) {
+                conn.instanceFollowRedirects = false
+                android.webkit.CookieManager.getInstance().getCookie(conn.url.toString())?.let { conn.setRequestProperty("Cookie", it) }
+                if (userAgent != null) conn.setRequestProperty("User-Agent", userAgent)
+                conn.connectTimeout = 20_000; conn.readTimeout = 60_000
+                val code = conn.responseCode
+                if (code in 300..399 && redirects < 5) {
+                    val next = java.net.URL(conn.url, conn.getHeaderField("Location"))
+                    conn.disconnect(); conn = next.openConnection() as java.net.HttpURLConnection; redirects++
+                    continue
+                }
+                if (code !in 200..299) error("dict.cc answered with error $code. Please try the link again.")
+                break
+            }
+            val total = conn.contentLengthLong
+            var done = 0L
+            conn.inputStream.use { input ->
+                target.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    while (true) {
+                        val n = input.read(buf); if (n < 0) break
+                        out.write(buf, 0, n); done += n
+                        _state.value = ImportState.Downloading(if (total > 0) done.toFloat() / total else null, done)
+                    }
+                }
+            }
+            conn.disconnect()
+            if (!DictCcFinder.isDictCc(target)) {
+                target.delete()
+                error("That download isn't the dict.cc word list. Use the download link from dict.cc's email.")
+            }
+        } catch (t: Throwable) {
+            target.delete()
+            _state.value = ImportState.Failed(t.message ?: t.toString())
+            return@withContext
+        }
+        import(Uri.fromFile(target))
+        if (_state.value is ImportState.Done) target.delete()
     }
 
     fun resetImportState() { if (_state.value !is ImportState.Running) _state.value = ImportState.Idle }

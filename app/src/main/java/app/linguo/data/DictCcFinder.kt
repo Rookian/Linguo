@@ -18,9 +18,10 @@ data class FoundFile(val file: File, val size: Long, val modified: Long)
  * app may ask for ("All files access" on Android 11+, storage permission before).
  */
 object DictCcFinder {
-    fun hasAccess(context: Context): Boolean =
+    fun hasAccess(context: Context): Boolean = try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
         else context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    } catch (e: Exception) { false }
 
     fun defaultRoots(): List<File> = listOf(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
@@ -70,5 +71,5 @@ object DictCcFinder {
         return mentionsDictCc && tabbed >= 3
     }
 
-    private const val MIN_SIZE = 10_000L
+    private const val MIN_SIZE = 1_000L
 }
