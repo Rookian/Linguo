@@ -6,6 +6,7 @@ enum class Lang { EN, DE;
 }
 
 object Text {
+    private val spaces = Regex("\\s+")
     private val umlautChars = Regex("[äöüÄÖÜß]")
 
     /**
@@ -28,7 +29,7 @@ object Text {
         var r = sb.toString()
         // German transliterations ae/oe/ue -> a/o/u (applied on both sides, so it stays consistent)
         r = r.replace("ae", "a").replace("oe", "o").replace("ue", "u")
-        return r.replace(Regex("\\s+"), " ").trim()
+        return r.replace(spaces, " ").trim()
     }
 
     fun looksGerman(query: String): Boolean = umlautChars.containsMatchIn(query)

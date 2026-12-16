@@ -107,7 +107,7 @@ fun ImportScreen(app: LinguoApp, firstRun: Boolean, onDone: () -> Unit) {
     if (busy) { Progress(state); return }
 
     when (step) {
-        Step.INTRO -> Intro(firstRun, start = { step = Step.FORM }, back = onDone, app = app)
+        Step.INTRO -> Intro(firstRun, start = { step = Step.FORM }, back = onDone, app = app, failed = (state as? ImportState.Failed)?.message)
         Step.FORM -> {
             BackHandler { step = Step.INTRO }
             Browser(
@@ -148,13 +148,14 @@ private fun clipboardLink(context: Context): String? = try {
 } catch (e: Exception) { null }
 
 @Composable
-private fun Intro(firstRun: Boolean, start: () -> Unit, back: () -> Unit, app: LinguoApp) {
+private fun Intro(firstRun: Boolean, start: () -> Unit, back: () -> Unit, app: LinguoApp, failed: String?) {
     Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (!firstRun) IconButton(onClick = back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
         Text(if (firstRun) "Welcome to Linguo" else "Update the dictionary", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+        if (failed != null) ErrorBox(failed)
         Text("Linguo needs dict.cc's free English–German word list once. After that everything works offline.", fontSize = 17.sp)
         Panel {
             Step(1, "Fill in dict.cc's short form, right here in Linguo.")
@@ -185,7 +186,7 @@ private fun EmailStep(app: LinguoApp, failed: String?, back: () -> Unit, useLink
             Step(2, "Press and hold the download link, then tap \"Copy link\".")
             Step(3, "Come back to Linguo. It notices the link and continues by itself.")
         }
-        if (failed != null) Text(failed, color = MaterialTheme.colorScheme.error)
+        if (failed != null) ErrorBox(failed)
         Button(
             onClick = {
                 val intent = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -326,6 +327,17 @@ private fun HaveFile(app: LinguoApp) {
     }) { Text(if (searching) "Looking…" else "I already downloaded the file: find it") }
     if (list != null && list.isEmpty()) Text("No dict.cc file in Download or Documents yet.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Pick the file myself") }
+}
+
+@Composable
+private fun ErrorBox(message: String) {
+    androidx.compose.foundation.text.selection.SelectionContainer {
+        Text(
+            message,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(12.dp)).padding(12.dp),
+        )
+    }
 }
 
 private val foundDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)

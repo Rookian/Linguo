@@ -192,7 +192,8 @@ class Dictionary(private val context: Context) {
         _state.value = ImportState.Running(0f, 0)
         try {
             var count = 0
-            val raw = resolver.openInputStream(uri) ?: error("Could not open the file")
+            val raw = (if (uri.scheme == "file") File(uri.path ?: "").inputStream() else resolver.openInputStream(uri))
+                ?: error("Could not open the file")
             val cs = CountingStream(raw)
             BufferedInputStream(cs, 1 shl 16).use { buffered ->
                 val text: InputStream = openText(buffered)
@@ -253,7 +254,9 @@ class Dictionary(private val context: Context) {
             _state.value = ImportState.Done(count)
         } catch (t: Throwable) {
             tmp.delete()
-            _state.value = ImportState.Failed(t.message ?: t.toString())
+            android.util.Log.e("Linguo", "import failed", t)
+            val detail = if (t is IllegalStateException) t.message else "${t.javaClass.simpleName}: ${t.message}"
+            _state.value = ImportState.Failed("The import didn't work. $detail")
         }
     }
 

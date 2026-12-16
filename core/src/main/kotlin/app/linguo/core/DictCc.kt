@@ -24,6 +24,7 @@ object DictCc {
     private val paren = Regex("\\([^)]*\\)")
     private val genderMark = Regex("\\{(m|f|n|pl)}")
     private val placeholderEn = Regex("\\b(sb\\.|sth\\.|sb's|sth's|one's|oneself|so\\.)", RegexOption.IGNORE_CASE)
+    private val spaces = Regex("\\s+")
     private val placeholderDe = Regex("\\b(etw\\.|jdn\\.|jdm\\.|jds\\.|jd\\.|etw\\b)", RegexOption.IGNORE_CASE)
 
     /** Which column (0 or 1) holds German, judged by gender markers like `{f}`. */
@@ -68,7 +69,7 @@ object DictCc {
     fun key(raw: String, lang: Lang): String {
         var s = raw.replace(bracket, " ").replace(curly, " ").replace(angle, " ").replace(paren, " ")
         s = if (lang == Lang.EN) s.replace(placeholderEn, " ") else s.replace(placeholderDe, " ")
-        s = s.replace(Regex("\\s+"), " ").trim()
+        s = s.replace(spaces, " ").trim()
         if (lang == Lang.EN && s.startsWith("to ", ignoreCase = true) && s.length > 3) s = s.substring(3)
         if (lang == Lang.DE && s.startsWith("sich ", ignoreCase = true) && s.length > 5) s = s.substring(5)
         return Text.fold(s).trim(' ', '.', '-')

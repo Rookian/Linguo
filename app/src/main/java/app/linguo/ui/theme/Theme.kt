@@ -56,7 +56,7 @@ private val Light = lightColorScheme(
     surfaceContainerHigh = Color(0xFFF1EEE7), surfaceContainerHighest = Color(0xFFECE9E1),
     surfaceVariant = Color(0xFFECE9E1), onSurfaceVariant = Color(0xFF5B616E),
     outline = Color(0xFFD9D5CA), outlineVariant = Color(0xFFE4E1D8),
-    error = Color(0xFFB4410C),
+    error = Color(0xFFB4410C), errorContainer = Color(0xFFFBE3DA),
 )
 
 private val Dark = darkColorScheme(
