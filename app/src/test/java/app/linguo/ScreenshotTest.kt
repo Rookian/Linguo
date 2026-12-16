@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
 
-/** Renders each screen to app/build/screens/*.png so the UI can be reviewed without a phone. */
+/** Renders each screen to app/build/screens as PNG files so the UI can be reviewed without a phone. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w393dp-h852dp-xxhdpi")
