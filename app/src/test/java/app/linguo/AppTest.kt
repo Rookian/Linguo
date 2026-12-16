@@ -51,7 +51,7 @@ private val SAMPLE = buildString {
     appendLine("house\tHaus {n}\tnoun\t")
     appendLine("to sustain sth.\tetw. aufrechterhalten\tverb\t")
     appendLine("to sustain sth. [injury]\tetw. erleiden\tverb\t[med.]")
-    for (i in 0 until 300) appendLine("filler$i\tFüllwort$i {n}\tnoun\t")
+    for (i in 0 until 600) appendLine("filler$i\tFüllwort$i {n}\tnoun\t")
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -99,6 +99,19 @@ class DataFlowTest {
     }
 
     @Test
+    fun findsDictCcFilesInFolders() {
+        val root = File(app.cacheDir, "Download").apply { mkdirs() }
+        File(root, "my-dict.txt").writeText(SAMPLE)
+        File(root, "sub").mkdirs()
+        ZipOutputStream(File(root, "sub/7a3f9b.zip").outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("dict.txt")); z.write(SAMPLE.toByteArray()); z.closeEntry()
+        }
+        File(root, "notes.txt").writeText("just some notes\n".repeat(2000))
+        val found = app.linguoFind(root)
+        assertEquals(listOf("7a3f9b.zip", "my-dict.txt"), found.map { it.file.name }.sorted())
+    }
+
+    @Test
     fun importsZip() = runBlocking {
         val f = File(app.cacheDir, "dict.zip")
         ZipOutputStream(f.outputStream()).use { z ->
@@ -110,6 +123,8 @@ class DataFlowTest {
         assertTrue(app.dictionary.entryCount() > 300)
     }
 }
+
+private fun LinguoApp.linguoFind(root: File) = app.linguo.data.DictCcFinder.find(listOf(root))
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -141,7 +156,8 @@ class ScreensTest {
     @Test
     fun firstRunAsksForTheDictCcFile() {
         rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
-        rule.waitForText("Choose dict.cc file")
+        rule.waitForText("Find it on my phone")
+        rule.waitForText("Choose the file myself")
     }
 
     @Test

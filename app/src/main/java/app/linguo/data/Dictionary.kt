@@ -273,7 +273,7 @@ class Dictionary(private val context: Context) {
     }
 
     private fun sizeOf(resolver: ContentResolver, uri: Uri): Long =
-        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+        if (uri.scheme == "file") File(uri.path ?: "").length() else resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
             if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else -1L
         } ?: -1L
 
