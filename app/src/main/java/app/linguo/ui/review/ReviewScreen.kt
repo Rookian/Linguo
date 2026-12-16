@@ -167,9 +167,9 @@ private fun Answer(card: CardView, recognition: Boolean, siblings: List<CardView
         }
         // The full dictionary line, only when it adds something (comments, optional parts).
         val full = "${DictCc.display(card.en)}  ↔  ${DictCc.display(card.de)}"
-        val plain = "${SenseText.word(card.en, Lang.EN)}  ↔  ${SenseText.word(card.de, Lang.DE)}"
-        if (full.removePrefix("to ") != plain && DictCc.display(card.en).removePrefix("to ") != SenseText.word(card.en, Lang.EN) ||
-            DictCc.display(card.de) != SenseText.word(card.de, Lang.DE)) {
+        val enExtra = DictCc.display(card.en).removePrefix("to ") != SenseText.word(card.en, Lang.EN)
+        val deExtra = DictCc.display(card.de) != SenseText.word(card.de, Lang.DE)
+        if (enExtra || deExtra) {
             Text(full, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         }
         if (siblings.isNotEmpty()) {
