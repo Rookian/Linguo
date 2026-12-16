@@ -17,6 +17,9 @@ import app.linguo.core.Period
 import app.linguo.core.Rating
 import app.linguo.data.ImportState
 import app.linguo.ui.LinguoNav
+import app.linguo.ui.settings.DICTCC_REQUEST_URL
+import app.linguo.ui.settings.dictCcLink
+import app.linguo.data.DictCcFinder
 import app.linguo.ui.review.ReviewScreen
 import app.linguo.ui.settings.SettingsScreen
 import app.linguo.ui.stats.StatsScreen
@@ -113,9 +116,9 @@ class DataFlowTest {
 
     @Test
     fun recognisesDictCcLinks() {
-        assertEquals("https://www1.dict.cc/download/abc123/", app.linguo.ui.settings.dictCcLink("Hi, here: https://www1.dict.cc/download/abc123/ Thanks."))
-        assertEquals(null, app.linguo.ui.settings.dictCcLink("https://example.com/file.zip"))
-        assertEquals(null, app.linguo.ui.settings.dictCcLink(app.linguo.ui.settings.DICTCC_REQUEST_URL))
+        assertEquals("https://www1.dict.cc/download/abc123/", dictCcLink("Hi, here: https://www1.dict.cc/download/abc123/ Thanks."))
+        assertEquals(null, dictCcLink("https://example.com/file.zip"))
+        assertEquals(null, dictCcLink(DICTCC_REQUEST_URL))
     }
 
     @Test
@@ -131,7 +134,7 @@ class DataFlowTest {
     }
 }
 
-private fun LinguoApp.linguoFind(root: File) = app.linguo.data.DictCcFinder.find(listOf(root))
+private fun LinguoApp.linguoFind(root: File) = DictCcFinder.find(listOf(root))
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
