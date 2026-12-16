@@ -1,5 +1,15 @@
 package app.linguo.ui.review
 
+import app.linguo.data.ReviewMode
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,12 +73,21 @@ fun ReviewScreen(app: LinguoApp, onClose: () -> Unit) {
     when (val s = state) {
         ReviewState.Loading -> Column(Modifier.fillMaxSize()) {}
         is ReviewState.Done -> DoneView(s, onClose)
-        is ReviewState.Showing -> CardPage(app, s, onClose = { vm.stop() }, reveal = vm::reveal, answer = vm::answer)
+        is ReviewState.Showing -> CardPage(app, s, onClose = { vm.stop() }, reveal = vm::reveal, answer = vm::answer, pick = vm::pick, next = vm::continueAfterWrong, setMode = vm::setMode)
     }
 }
 
 @Composable
-private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit, reveal: () -> Unit, answer: (Rating) -> Unit) {
+private fun CardPage(
+    app: LinguoApp,
+    s: ReviewState.Showing,
+    onClose: () -> Unit,
+    reveal: () -> Unit,
+    answer: (Rating) -> Unit,
+    pick: (Int) -> Unit,
+    next: () -> Unit,
+    setMode: (ReviewMode) -> Unit,
+) {
     val card = s.card
     val recognition = card.kind == CardKind.RECOGNITION
     val en = SenseText.word(card.en, Lang.EN)
@@ -86,6 +105,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
                 trackColor = X.c.line,
             )
             Text("${s.position} / ${s.total}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ModeMenu(s.mode, setMode)
         }
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp)) {
@@ -102,10 +122,7 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
                 }
             }
             val sub = listOfNotNull(card.wordClass.ifBlank { null }, promptHint.ifBlank { null }).joinToString(" · ")
-            Text(
-                if (sub.isNotEmpty()) "$sub · the meaning you saved" else "the meaning you saved",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (sub.isNotEmpty()) Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (card.note.isNotBlank()) {
                 Panel(Modifier.padding(top = 16.dp)) {
                     Text(
@@ -117,7 +134,16 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
                 }
             }
 
-            if (!s.revealed) {
+            val options = s.options
+            if (options != null) {
+                Text(
+                    if (recognition) "Which German word fits this context?" else "Which English word is it?",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 24.dp, bottom = 4.dp),
+                )
+                options.forEachIndexed { i, o -> QuizOption(o, i, s) { pick(i) } }
+                if (s.picked != null) Answer(card, recognition, s.alsoMeans, s.synonyms)
+            } else if (!s.revealed) {
                 Text(
                     if (recognition) "What is it in German, in this context?" else "What is it in English?",
                     style = MaterialTheme.typography.titleMedium,
@@ -129,7 +155,20 @@ private fun CardPage(app: LinguoApp, s: ReviewState.Showing, onClose: () -> Unit
             }
         }
 
-        if (!s.revealed) {
+        if (options != null) {
+            when {
+                s.picked == null -> Text("Tap an answer. It's graded for you.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp))
+                s.picked == s.rightIndex -> Text("Right!", color = X.c.good, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 16.dp))
+                else -> {
+                    Button(
+                        onClick = next,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(bottom = 4.dp),
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text("Continue", fontSize = 17.sp) }
+                    Text("It comes back later in this session.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp))
+                }
+            }
+        } else if (!s.revealed) {
             Button(
                 onClick = reveal,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(bottom = 4.dp),
@@ -241,6 +280,60 @@ private fun DoneView(s: ReviewState.Done, onClose: () -> Unit) {
         }
         Button(onClick = onClose, modifier = Modifier.padding(top = 28.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(14.dp)) {
             Text("Back", modifier = Modifier.padding(horizontal = 24.dp))
+        }
+    }
+}
+
+
+@Composable
+private fun QuizOption(text: String, i: Int, s: ReviewState.Showing, onClick: () -> Unit) {
+    val picked = s.picked
+    val right = i == s.rightIndex
+    val (border, bg) = when {
+        picked == null -> MaterialTheme.colorScheme.outlineVariant to MaterialTheme.colorScheme.surfaceContainerLowest
+        right -> X.c.good to X.c.goodSoft
+        i == picked -> X.c.again to MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.outlineVariant to MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    OutlinedButton(
+        onClick = onClick,
+        enabled = picked == null,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = androidx.compose.foundation.BorderStroke(if (picked != null && (right || i == picked)) 2.dp else 1.dp, border),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = bg, contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = bg, disabledContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+    ) {
+        Text(text, fontSize = 18.sp, modifier = Modifier.weight(1f))
+        if (picked != null && right) Icon(Icons.Outlined.Check, contentDescription = "Right answer", tint = X.c.good)
+        if (picked != null && i == picked && !right) Icon(Icons.Outlined.Close, contentDescription = "Your answer", tint = X.c.again)
+    }
+}
+
+/** Quiz / Recall / Auto, changeable during a session. */
+@Composable
+private fun ModeMenu(mode: ReviewMode, setMode: (ReviewMode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(mode.label, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Outlined.ArrowDropDown, contentDescription = "Change review style")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ReviewMode.entries.forEach { m ->
+                DropdownMenuItem(
+                    text = {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(m.label, fontWeight = if (m == mode) FontWeight.Bold else FontWeight.Normal)
+                            Text(m.explain, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = { if (m == mode) Icon(Icons.Outlined.Check, contentDescription = null) else Spacer(Modifier.size(24.dp)) },
+                    onClick = { open = false; setMode(m) },
+                )
+            }
         }
     }
 }

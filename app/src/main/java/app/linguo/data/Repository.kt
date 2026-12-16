@@ -39,6 +39,18 @@ class Prefs(context: Context) {
     private val _sessionSize = MutableStateFlow(sp.getInt("session_size", 20))
     val sessionSize: StateFlow<Int> = _sessionSize.asStateFlow()
     fun setSessionSize(v: Int) { sp.edit().putInt("session_size", v).apply(); _sessionSize.value = v }
+
+    private val _reviewMode = MutableStateFlow(ReviewMode.from(sp.getString("review_mode", null)))
+    val reviewMode: StateFlow<ReviewMode> = _reviewMode.asStateFlow()
+    fun setReviewMode(v: ReviewMode) { sp.edit().putString("review_mode", v.name).apply(); _reviewMode.value = v }
+}
+
+/** How cards are asked: multiple choice, flip card, or quiz until a card is mature. */
+enum class ReviewMode(val label: String, val explain: String) {
+    AUTO("Auto", "Quiz while a card is new, then recall once you know it well (3+ weeks)."),
+    QUIZ("Quiz", "Pick the right answer from 4. Graded for you."),
+    RECALL("Recall", "Think of the answer, flip the card, rate yourself.");
+    companion object { fun from(s: String?) = entries.firstOrNull { it.name == s } ?: AUTO }
 }
 
 /** Display helpers for a saved meaning. */

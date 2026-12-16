@@ -1,5 +1,6 @@
 package app.linguo.ui.settings
 
+import app.linguo.data.ReviewMode
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,9 +75,20 @@ fun SettingsScreen(app: LinguoApp, onBack: () -> Unit, reimport: () -> Unit) {
     val retention by app.prefs.retention.collectAsStateWithLifecycle()
     val newPerDay by app.prefs.newPerDay.collectAsStateWithLifecycle()
     val session by app.prefs.sessionSize.collectAsStateWithLifecycle()
+    val mode by app.prefs.reviewMode.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var slider by remember { mutableIntStateOf(retention) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    if (confirmRemove) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("Remove the dictionary?") },
+            text = { Text("Linguo deletes the dict.cc word list and starts the setup again. Your saved words, cards and stats stay.") },
+            confirmButton = { TextButton(onClick = { confirmRemove = false; app.dictionary.remove() }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } },
+        )
+    }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             val csv = app.repo.exportCsv()
@@ -108,6 +121,22 @@ fun SettingsScreen(app: LinguoApp, onBack: () -> Unit, reimport: () -> Unit) {
             Text("Cards per session", fontWeight = FontWeight.SemiBold)
             Choice(listOf(10, 20, 30, 50), session) { app.prefs.setSessionSize(it) }
             Text("A session also ends after about 5 minutes. You can stop any time.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.size(12.dp))
+            Text("Review style", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                ReviewMode.entries.forEach { m ->
+                    FilterChip(
+                        selected = m == mode,
+                        onClick = { app.prefs.setReviewMode(m) },
+                        label = { Text(m.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    )
+                }
+            }
+            Text(mode.explain, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         SectionTitle("Dictionary")
@@ -115,7 +144,8 @@ fun SettingsScreen(app: LinguoApp, onBack: () -> Unit, reimport: () -> Unit) {
             val count = remember { app.dictionary.entryCount() }
             Text("%,d entries from your dict.cc file".format(count))
             Text("Import a newer dict.cc file to update it. Your words and cards are kept.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = reimport, modifier = Modifier.padding(top = 8.dp)) { Text("Import a new dict.cc file") }
+            OutlinedButton(onClick = reimport, modifier = Modifier.padding(top = 8.dp)) { Text("Update from a new dict.cc file") }
+            TextButton(onClick = { confirmRemove = true }) { Text("Remove dictionary and set it up again", color = MaterialTheme.colorScheme.error) }
         }
 
         SectionTitle("Your data")

@@ -17,6 +17,7 @@ import app.linguo.core.Period
 import app.linguo.core.Rating
 import app.linguo.data.groupSensesIntoContexts
 import app.linguo.data.ImportState
+import app.linguo.data.ReviewMode
 import app.linguo.ui.LinguoNav
 import app.linguo.ui.settings.DICTCC_REQUEST_URL
 import app.linguo.ui.settings.dictCcLink
@@ -217,11 +218,13 @@ class ScreensTest {
     fun firstRunAsksForTheDictCcFile() {
         rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
         rule.waitForText("Welcome to Linguo")
-        rule.onNodeWithText("Start").performClick()
-        rule.waitForText("Step 1 of 3")
+        rule.waitForText("Step 1 of 4")
+        rule.onNodeWithText("Open dict.cc form").performClick()
         rule.onNodeWithText("I sent the form").performClick()
-        rule.waitForText("Check your email")
-        rule.waitForText("Open my email app")
+        rule.waitForText("Open dict.cc's email")
+        rule.onNodeWithText("I downloaded it: next step").performClick()
+        rule.waitForText("Bring the file into Linguo")
+        rule.waitForText("Pick the file myself")
     }
 
     @Test
@@ -252,6 +255,7 @@ class ScreensTest {
     @Test
     fun reviewSession() {
         importSample(); saveBank()
+        app.prefs.setReviewMode(ReviewMode.RECALL)
         rule.setContent { LinguoTheme { ReviewScreen(app) {} } }
         rule.waitForText("Show answer")
         rule.waitForText("What is it in German, in this context?")
@@ -259,6 +263,26 @@ class ScreensTest {
         rule.waitForText("How well did you know it?")
         rule.onNodeWithText("Good").performClick()
         rule.waitForText("Session done")
+    }
+
+    @Test
+    fun quizReviewGradesTheTappedAnswer() {
+        importSample(); saveBank()
+        app.prefs.setReviewMode(ReviewMode.QUIZ)
+        rule.setContent { LinguoTheme { ReviewScreen(app) {} } }
+        rule.waitForText("Which German word fits this context?")
+        rule.onNodeWithText("das Ufer").performClick()
+        rule.waitForText("Right!")
+        rule.waitForText("Session done")
+    }
+
+    @Test
+    fun removingTheDictionaryRestartsSetupAndKeepsWords() {
+        importSample(); saveBank()
+        app.dictionary.remove()
+        rule.setContent { LinguoTheme { LinguoNav(app, null) {} } }
+        rule.waitForText("Step 1 of 4")
+        runBlocking { assertEquals(1, app.repo.sessionQueue(null).size) }
     }
 
     @Test

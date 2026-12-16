@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linguo.core.Lang
+import app.linguo.data.ReviewMode
 import app.linguo.ui.LinguoNav
 import app.linguo.ui.review.ReviewScreen
 import app.linguo.ui.settings.SettingsScreen
@@ -80,11 +81,16 @@ class ScreenshotTest {
     private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
         if (dark) RuntimeEnvironment.setQualifiers("+night")
         rule.setContent {
-            LinguoTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
+            LinguoTheme { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() } }
         }
     }
 
-    @Test fun s01_setup() { show { LinguoNav(app, null) {} }; waitFor("Welcome"); snap("01-setup") }
+    @Test fun s01_setup() {
+        show { LinguoNav(app, null) {} }; waitFor("Welcome"); snap("01-setup-1")
+        rule.onAllNodesWithText("Open dict.cc form").onFirst().performClick(); waitFor("I sent the form")
+        rule.onAllNodesWithText("I sent the form").onFirst().performClick(); waitFor("Open my email app"); snap("01-setup-2")
+        rule.onAllNodesWithText("I downloaded it").onFirst().performClick(); waitFor("Bring the file"); snap("01-setup-3")
+    }
 
     @Test fun s02_home() { data(); show { LinguoNav(app, null) {} }; waitFor("Recent lookups"); snap("02-home") }
 
@@ -104,13 +110,18 @@ class ScreenshotTest {
         waitFor("Saved as a card"); snap("05-lookup-picked")
     }
 
+    @Test fun s06_quiz() {
+        data(); app.prefs.setReviewMode(ReviewMode.QUIZ); show { ReviewScreen(app) {} }; waitFor("Which German"); snap("06-quiz")
+        rule.onAllNodesWithText("die Bank").onFirst().performClick(); waitFor("Continue"); snap("06-quiz-wrong")
+    }
+
     @Test fun s06_review() {
-        data(); show { ReviewScreen(app) {} }; waitFor("Show answer"); snap("06-review")
+        data(); app.prefs.setReviewMode(ReviewMode.RECALL); show { ReviewScreen(app) {} }; waitFor("Show answer"); snap("06-review")
         rule.onAllNodesWithText("Show answer").onFirst().performClick(); waitFor("How well"); snap("07-review-answer")
     }
 
     @Test fun s07_review_dark() {
-        data(); show(dark = true) { ReviewScreen(app) {} }; waitFor("Show answer")
+        data(); app.prefs.setReviewMode(ReviewMode.RECALL); show(dark = true) { ReviewScreen(app) {} }; waitFor("Show answer")
         rule.onAllNodesWithText("Show answer").onFirst().performClick(); waitFor("How well"); snap("07-review-answer-dark")
     }
 

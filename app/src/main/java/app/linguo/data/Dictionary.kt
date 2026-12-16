@@ -74,6 +74,13 @@ class Dictionary(private val context: Context) {
         return SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).also { db = it }
     }
 
+    /** Deletes the dictionary (not the user's words or cards), so setup runs again. */
+    fun remove() {
+        synchronized(this) { db?.close(); db = null; file.delete() }
+        _state.value = ImportState.Idle
+        _ready.value = false
+    }
+
     fun entryCount(): Int = open()?.let { d ->
         d.rawQuery("SELECT value FROM meta WHERE key='count'", null).use { c -> if (c.moveToFirst()) c.getString(0).toIntOrNull() else null }
     } ?: 0
@@ -156,6 +163,20 @@ class Dictionary(private val context: Context) {
     private fun hasKey(key: String, dir: Lang): Boolean = open()?.rawQuery(
         "SELECT 1 FROM entry WHERE ${col(dir)} = ? LIMIT 1", arrayOf(key),
     )?.use { it.moveToFirst() } ?: false
+
+    /** Random entries, same word class first: wrong answers for the quiz when a word has few other meanings. */
+    fun randomEntries(wordClass: String, n: Int): List<DictRow> {
+        val d = open() ?: return emptyList()
+        val max = d.rawQuery("SELECT max(id) FROM entry", null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+        if (max <= 0L) return emptyList()
+        val ids = List(300) { kotlin.random.Random.nextLong(1, max + 1) }.distinct().joinToString(",")
+        val out = mutableListOf<DictRow>()
+        d.rawQuery("SELECT id, en, de, gender, wclass, subjects FROM entry WHERE id IN ($ids)", null).use { c ->
+            while (c.moveToNext()) out += DictRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4) ?: "", c.getString(5) ?: "")
+        }
+        val short = out.filter { DictCc.bare(it.en).split(' ').size <= 3 && DictCc.bare(it.de).split(' ').size <= 3 }
+        return (short.filter { it.wordClass == wordClass } + short).distinctBy { it.id }.take(n)
+    }
 
     /** All meanings of a headword, most likely first. */
     fun entries(key: String, dir: Lang, limit: Int = 80): List<DictRow> {

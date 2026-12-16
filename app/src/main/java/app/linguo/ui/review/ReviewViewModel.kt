@@ -15,6 +15,11 @@ import app.linguo.data.toSched
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import app.linguo.core.KNOWN_DAYS
+import app.linguo.data.ReviewMode
 
 sealed interface ReviewState {
     data object Loading : ReviewState
@@ -28,6 +33,11 @@ sealed interface ReviewState {
         val alsoMeans: List<String> = emptyList(),
         /** All meanings of the card's context, the card's own first; any of them is right. */
         val synonyms: List<SenseEntity> = emptyList(),
+        /** Quiz answers in random order, or null when the card is asked as a flip card. */
+        val options: List<String>? = null,
+        val rightIndex: Int = -1,
+        val picked: Int? = null,
+        val mode: ReviewMode = ReviewMode.AUTO,
     ) : ReviewState
     data class Done(val reviewed: Int, val correct: Int, val minutes: Int, val emptyAtStart: Boolean) : ReviewState
 }
@@ -71,7 +81,58 @@ class ReviewViewModel(private val app: LinguoApp) : ViewModel() {
         val intervals = repo.fsrs().preview(next.toSched(), now).mapValues { intervalLabel(now, it.value.due) }
         val siblings = (siblingsByWord[next.wordId] ?: emptyList()).filter { it.senseId != next.senseId && it.kind == next.kind }.distinctBy { it.senseId }
         val synonyms = next.contextId?.let { repo.sensesInContextNow(it) }.orEmpty().sortedBy { it.id != next.senseId }
-        _state.value = ReviewState.Showing(next, false, reviewed + 1, maxOf(total, reviewed + queue.size), intervals, siblings, alsoMeans(next, synonyms), synonyms)
+        val also = alsoMeans(next, synonyms)
+        _state.value = withQuiz(ReviewState.Showing(next, false, reviewed + 1, maxOf(total, reviewed + queue.size), intervals, siblings, also, synonyms))
+    }
+
+    private fun asQuiz(card: CardView, mode: ReviewMode) = when (mode) {
+        ReviewMode.QUIZ -> true
+        ReviewMode.RECALL -> false
+        ReviewMode.AUTO -> card.scheduledDays < KNOWN_DAYS
+    }
+
+    /** Adds 4 shuffled answers when the card is asked as a quiz: the right one, then the word's other meanings, then random words. */
+    private suspend fun withQuiz(s: ReviewState.Showing): ReviewState.Showing {
+        val mode = app.prefs.reviewMode.value
+        if (!asQuiz(s.card, mode)) return s.copy(options = null, rightIndex = -1, picked = null, mode = mode)
+        val c = s.card
+        val recognition = c.kind == CardKind.RECOGNITION
+        val right = shown(if (recognition) c.de else c.en, c.gender, recognition)
+        val answers = (s.synonyms.map { shown(if (recognition) it.de else it.en, it.gender, recognition) } + right).map { it.lowercase() }.toSet()
+        val random = withContext(Dispatchers.IO) { app.dictionary.randomEntries(c.wordClass, 12) }
+            .map { shown(if (recognition) it.de else it.en, it.gender, recognition) }
+        val wrong = (s.alsoMeans.shuffled() + random)
+            .filter { w -> w.isNotBlank() && w.lowercase() !in answers && answers.none { a -> bare(w) == bare(a) } }
+            .distinctBy { bare(it) }
+            .take(3)
+        if (wrong.size < 2) return s.copy(options = null, rightIndex = -1, picked = null, mode = mode)
+        val options = (wrong + right).shuffled()
+        return s.copy(options = options, rightIndex = options.indexOf(right), picked = null, mode = mode)
+    }
+
+    private fun bare(w: String) = w.lowercase().removePrefix("der ").removePrefix("die ").removePrefix("das ").trim()
+
+    private fun shown(raw: String, gender: String?, german: Boolean): String {
+        val word = SenseText.word(raw, if (german) Lang.DE else Lang.EN)
+        return if (german && gender != null) "${gender.removeSuffix(" (pl)")} $word" else word
+    }
+
+    /** Quiz: the user tapped an answer. Right moves on by itself; wrong waits so the answer can sink in. */
+    fun pick(i: Int) {
+        val s = _state.value as? ReviewState.Showing ?: return
+        if (s.picked != null || s.options == null) return
+        _state.value = s.copy(picked = i, revealed = true)
+        if (i == s.rightIndex) viewModelScope.launch { delay(900); answer(Rating.GOOD) }
+    }
+
+    /** Quiz: after a wrong pick. */
+    fun continueAfterWrong() { answer(Rating.AGAIN) }
+
+    fun setMode(mode: ReviewMode) {
+        app.prefs.setReviewMode(mode)
+        val s = _state.value as? ReviewState.Showing ?: return
+        if (s.revealed) { _state.value = s.copy(mode = mode); return }
+        viewModelScope.launch { _state.value = withQuiz(s) }
     }
 
     /** Other translations of the same word in the dictionary ("also means …"). */
@@ -98,6 +159,7 @@ class ReviewViewModel(private val app: LinguoApp) : ViewModel() {
 
     fun answer(rating: Rating) {
         val s = _state.value as? ReviewState.Showing ?: return
+        if (s.options != null && s.picked == null) return
         if (busy) return
         busy = true
         viewModelScope.launch {

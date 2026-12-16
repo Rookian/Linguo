@@ -42,7 +42,7 @@ data class LookupInfo(val at: Long, val wordId: Long?)
 data class WordInfo(val id: Long, val headword: String, val lookupCount: Int, val unchosen: Boolean, val ignored: Boolean)
 
 enum class Period(val days: Int?, val label: String) {
-    WEEK(7, "7 days"), MONTH(30, "30 days"), YEAR(365, "12 months"), ALL(null, "All time")
+    WEEK(7, "7 days"), MONTH(30, "30 days"), YEAR(365, "12 months"), ALL(null, "All")
 }
 
 data class Point(val day: LocalDate, val value: Int)
