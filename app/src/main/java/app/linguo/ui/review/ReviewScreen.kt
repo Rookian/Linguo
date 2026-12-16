@@ -165,19 +165,20 @@ private fun Answer(card: CardView, recognition: Boolean, siblings: List<CardView
                 color = if (recognition) genderColor(card.gender).takeIf { card.gender != null } ?: MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
             )
         }
-        Text(
-            "${DictCc.display(card.en)}  ↔  ${DictCc.display(card.de)}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(top = 6.dp),
-        )
+        // The full dictionary line, only when it adds something (comments, optional parts).
+        val full = "${DictCc.display(card.en)}  ↔  ${DictCc.display(card.de)}"
+        val plain = "${SenseText.word(card.en, Lang.EN)}  ↔  ${SenseText.word(card.de, Lang.DE)}"
+        if (full.removePrefix("to ") != plain && DictCc.display(card.en).removePrefix("to ") != SenseText.word(card.en, Lang.EN) ||
+            DictCc.display(card.de) != SenseText.word(card.de, Lang.DE)) {
+            Text(full, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        }
         if (siblings.isNotEmpty()) {
             val others = siblings.joinToString("; ") { o ->
                 val t = if (recognition) listOfNotNull(o.gender?.removeSuffix(" (pl)"), SenseText.word(o.de, Lang.DE)).joinToString(" ") else SenseText.word(o.en, Lang.EN)
                 val h = SenseText.hint(o.en, o.de, o.subjects, if (recognition) Lang.EN else Lang.DE)
                 if (h.isNotEmpty()) "$t ($h)" else t
             }
-            Text("Not to mix up with: $others", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+            Text("You also saved: $others", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
