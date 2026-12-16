@@ -95,6 +95,7 @@ private fun CardPage(
     val promptLang = if (recognition) Lang.EN else Lang.DE
     val prompt = if (recognition) en else (s.synonyms.map { SenseText.word(it.de, Lang.DE) }.distinct().ifEmpty { listOf(de) }).joinToString(" / ")
     val promptHint = SenseText.hint(card.en, card.de, card.subjects, promptLang)
+    val options = s.options
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
@@ -134,7 +135,6 @@ private fun CardPage(
                 }
             }
 
-            val options = s.options
             if (options != null) {
                 Text(
                     if (recognition) "Which German word fits this context?" else "Which English word is it?",
