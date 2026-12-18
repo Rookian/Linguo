@@ -336,19 +336,7 @@ class Dictionary(private val context: Context) {
 
     fun resetImportState() { if (_state.value !is ImportState.Running) _state.value = ImportState.Idle }
 
-    private fun openText(input: BufferedInputStream): InputStream {
-        input.mark(4)
-        val b0 = input.read(); val b1 = input.read()
-        input.reset()
-        if (b0 == 'P'.code && b1 == 'K'.code) {
-            val zip = ZipInputStream(input)
-            while (true) {
-                val e = zip.nextEntry ?: error("The zip file has no .txt word list inside")
-                if (!e.isDirectory && e.name.endsWith(".txt", ignoreCase = true)) return zip
-            }
-        }
-        return input
-    }
+    private fun openText(input: BufferedInputStream): InputStream = DictCcFinder.openWordList(input)
 
     private fun sizeOf(resolver: ContentResolver, uri: Uri): Long =
         if (uri.scheme == "file") File(uri.path ?: "").length() else resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->

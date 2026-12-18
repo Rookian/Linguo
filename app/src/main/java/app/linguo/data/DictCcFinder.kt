@@ -36,7 +36,7 @@ object DictCcFinder {
             for (f in children) {
                 if (f.isDirectory) { if (depth < 2 && !f.name.startsWith(".")) walk(f, depth + 1); continue }
                 val name = f.name.lowercase()
-                if (!(name.endsWith(".txt") || name.endsWith(".zip"))) continue
+                if (listOf(".txt", ".zip", ".gz", ".tsv").none { name.endsWith(it) }) continue
                 if (f.length() < MIN_SIZE) continue
                 if (isDictCc(f)) out += FoundFile(f, f.length(), f.lastModified())
             }
@@ -46,18 +46,32 @@ object DictCcFinder {
     }
 
     fun isDictCc(f: File): Boolean = try {
-        f.inputStream().buffered().use { input ->
-            if (f.name.lowercase().endsWith(".zip")) {
-                val zip = ZipInputStream(input)
-                var ok = false
-                while (!ok) {
-                    val e = zip.nextEntry ?: break
-                    if (!e.isDirectory && e.name.lowercase().endsWith(".txt")) ok = looksLikeDictCc(zip)
-                }
-                ok
-            } else looksLikeDictCc(input)
-        }
+        f.inputStream().buffered().use { input -> looksLikeDictCc(openWordList(input)) }
     } catch (e: Exception) { false }
+
+    /**
+     * The word list inside whatever dict.cc sent: a .zip (the usual case), a .gz, or plain text.
+     * Detected from the file's first bytes, so the user never has to unpack anything.
+     */
+    fun openWordList(input: java.io.BufferedInputStream): InputStream {
+        input.mark(4)
+        val b0 = input.read(); val b1 = input.read()
+        input.reset()
+        if (b0 == 'P'.code && b1 == 'K'.code) {
+            val zip = ZipInputStream(input)
+            var fallback = false
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (e.isDirectory) continue
+                val n = e.name.lowercase()
+                if (n.endsWith(".txt") || n.endsWith(".tsv")) return zip
+                if (listOf(".html", ".htm", ".pdf", ".md").none { n.endsWith(it) }) { fallback = true; return zip }
+            }
+            if (!fallback) error("The zip file has no word list inside")
+        }
+        if (b0 == 0x1f && b1 == 0x8b) return java.util.zip.GZIPInputStream(input)
+        return input
+    }
 
     /** dict.cc lists start with "#" comment lines naming dict.cc, then tab-separated pairs. */
     private fun looksLikeDictCc(input: InputStream): Boolean {
@@ -71,5 +85,5 @@ object DictCcFinder {
         return mentionsDictCc && tabbed >= 3
     }
 
-    private const val MIN_SIZE = 1_000L
+    private const val MIN_SIZE = 500L
 }

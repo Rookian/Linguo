@@ -175,6 +175,16 @@ class DataFlowTest {
     }
 
     @Test
+    fun importsGzipAndFindsItWithoutUnpacking() = runBlocking {
+        val root = File(app.cacheDir, "gz").apply { mkdirs() }
+        val f = File(root, "dictcc.txt.gz")
+        java.util.zip.GZIPOutputStream(f.outputStream()).use { it.write(SAMPLE.toByteArray()) }
+        assertEquals(listOf("dictcc.txt.gz"), app.linguoFind(root).map { it.file.name })
+        app.dictionary.import(Uri.fromFile(f))
+        assertTrue(app.dictionary.importState.value.toString(), app.dictionary.importState.value is ImportState.Done)
+    }
+
+    @Test
     fun importsZip() = runBlocking {
         val f = File(app.cacheDir, "dict.zip")
         ZipOutputStream(f.outputStream()).use { z ->

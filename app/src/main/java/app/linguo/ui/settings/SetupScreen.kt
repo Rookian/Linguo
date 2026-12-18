@@ -150,7 +150,7 @@ fun ImportScreen(app: LinguoApp, firstRun: Boolean, onDone: () -> Unit) {
                 Why("The email holds your personal download link. It can take a few minutes to arrive. Check your spam folder too.")
                 Panel {
                     Todo(1, "Open the email from dict.cc.")
-                    Todo(2, "Tap the download link. Your browser saves the file to Downloads.")
+                    Todo(2, "Tap the download link. Your browser saves a .zip file to Downloads. Don't unzip it.")
                     Todo(3, "Come back to Linguo. It finds the file by itself.")
                 }
                 Primary("Open my email app") {
@@ -285,6 +285,10 @@ private fun FindStep(app: LinguoApp, startedAt: Long, failed: String?, triedLink
     Why(
         if (access) "Linguo turns dict.cc's file into an offline dictionary. It looks in your Downloads folder for it."
         else "Linguo turns dict.cc's file into an offline dictionary. To find the file in Downloads by itself, Android asks you to allow file access once.",
+    )
+    Text(
+        "No need to unzip: Linguo reads the .zip file just as dict.cc sends it (an unzipped .txt works too).",
+        fontWeight = FontWeight.SemiBold,
     )
     if (failed != null) ErrorBox(failed)
 
